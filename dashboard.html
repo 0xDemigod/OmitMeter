@@ -34,7 +34,7 @@
           </header>
           <div id="selected-file" class="selected-file" hidden>
             <h2 id="selected-path"></h2>
-            <p>This snapshot contains only the top association, not individual recommendations for every staged file.</p>
+            <p>One suggestion per diff. Select the highlighted pair to see the evidence.</p>
             <button type="button" id="back-candidate">View review candidate</button>
           </div>
           <div id="candidate" class="candidate-grid" hidden>
@@ -56,7 +56,7 @@
                 <div class="timeline-labels"><span class="source-label">Source</span><span class="target-label">Candidate</span></div>
                 <div class="timeline-scroll"><div id="timeline" aria-label="Source and candidate co-change history"></div></div>
               </div>
-              <p class="history-note">Linked nodes = both paths changed in that commit.</p>
+              <p class="history-note">A red line joins files that changed together.</p>
             </section>
             <section class="commit-inspector" aria-labelledby="commit-heading">
               <div class="section-head"><h3 id="commit-heading">Selected commit</h3><button id="commit-open" type="button" hidden>Open in Replay →</button></div>
@@ -107,10 +107,11 @@
       </div>
     <details class="method">
       <summary>Method and limitations</summary>
-      <p>Co-edits are a historical association, not the probability of an omission. Review the diff before staging a suggested file.</p>
-      <p>The audit follows first-parent Git history. Broad commits outside the 1–12 file range are excluded; 20 eligible commits establish the warm-up. For every subsequent eligible commit, the model and baseline are computed solely from preceding eligible history. A hidden-file trial removes one real file from a multi-file commit; an intact trial leaves the full commit untouched.</p>
-      <p>Precision is correct hidden-file guesses divided by guesses made. Hidden-file hit rate includes abstentions in the denominator. The intact alert rate counts intact replays for which the model still suggested an extra file. Intact commits are not known to be complete; the intact alert rate measures extra suggestions, not verified false positives. A historical association is not a dependency, and synthetic omission recovery is not proof of catching genuine omitted changes.</p>
-      <p>The generated report contains paths and short commit IDs from your repository. Keep it private if the repository is private. No network requests or automatic modifications are performed.</p>
+      <p>Two files can change together for years and still belong in separate commits today. Check the diff.</p>
+      <p>Follow the first parent. Keep commits with 1–12 files. Learn from the first 20, then predict each commit using only what came before it.</p>
+      <p>Hide one path from a multi-file commit. Precision counts correct guesses out of all guesses. Hit rate counts them out of all hidden paths, including the times OmitMeter stayed quiet.</p>
+      <p>Replay the same history with nothing hidden. Each extra suggestion counts as an alert. The original author might really have forgotten a file, so an alert need not be a false alarm.</p>
+      <p>Local report. No network calls. Paths and commit IDs are visible to anyone with this file.</p>
     </details>
     </section>
     <section id="replay" class="pane replay-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>

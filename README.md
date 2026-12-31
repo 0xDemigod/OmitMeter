@@ -1,30 +1,45 @@
 # OmitMeter
 
-**Catch the file you forgot to stage.**
+[![Tests on main](https://github.com/0xDemigod/OmitMeter/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/0xDemigod/OmitMeter/actions/workflows/test.yml?query=branch%3Amain)
 
-You staged `src/ledger.py` without its test. Should Git say anything?
-In the demo, the two files changed together in 13 of the last 15 ledger edits.
-OmitMeter shows you both exceptions, then lets you replay the history to see
-how often a warning like this would have been useful.
+A local Git check for files that usually ship together.
 
-![Synthetic ledger history: 13 paired edits and two exceptions](docs/preview.png)
-
-```sh
-python3 omitmeter.py --demo
-```
-
-```text
+```console
+$ python3 omitmeter.py --demo
 OMITMETER / SYNTHETIC DEMO · REVIEW
 Check 'tests/test_ledger.py' alongside 'src/ledger.py'
 Co-edits: 13/15 (86.7%), lift 8.00x
 ```
 
+![Synthetic ledger history: 13 paired edits and two exceptions](docs/preview.png)
 
-Open [docs/demo.html](docs/demo.html) locally to explore the report. **Review** shows up to 15 recent source changes; select a commit to inspect it. **Replay** lets you search and filter the historical trials. **Policy** shows the qualification gates and lets you simulate different alert budgets without changing the saved verdict.
+The two gaps matter. In commits `3406893` and `88f3dac`, the ledger changed without its test. This might be the third time. OmitMeter shows the history and leaves the index alone.
 
-## Review your repository
+[Offline demo](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/docs/demo.html) · [Replay data](docs/validation.md#four-public-repository-sanity-checks) · [MIT](LICENSE)
 
-Requires Python 3.9+ and Git 2.35+. Run from the downloaded OmitMeter folder:
+## Run it
+
+Python 3.9+, Git 2.35+. No runtime dependencies beyond those two.
+
+```sh
+git clone https://github.com/0xDemigod/OmitMeter.git
+cd OmitMeter
+python3 omitmeter.py --demo
+```
+
+For the interactive version, open `docs/demo.html` in your browser. If you skipped the clone, right-click **Offline demo** above and save it as `demo.html`. Click a gap in **Review** to see the commit. **Replay** shows each guess. **Policy** lets you change the alert budget without rewriting the verdict.
+
+## Field notes
+
+OmitMeter replayed 500 commits each from four Python projects, hiding one file per eligible multi-file trial. Only Requests cleared the default thresholds. Out of 181 trials, OmitMeter made 26 guesses and got 20 right. Fifteen hits were the changelog or a CI config.
+
+Click shows the downside. The tool suggested `CHANGES.rst` on 72 commits where nothing had been hidden. That much noise shuts off warnings for the whole repo.
+
+[All four snapshots and reproduction commands](docs/validation.md#four-public-repository-sanity-checks). These are deliberate omissions, not reported bugs.
+
+## Check a staged diff
+
+Stage the changes you intend to commit, then run from the OmitMeter folder:
 
 ```sh
 python3 omitmeter.py /path/to/your/repo
@@ -50,11 +65,11 @@ The tool reads path history and commit IDs, not source contents. It does not mod
 | `--json` | Emit structured results and replay events |
 | `--check` | Exit 1 for REVIEW, 0 otherwise; errors exit 2 |
 
-Start in advisory mode before using `--check` to block anything.
+Default advisory mode exits 0 for REVIEW, ABSTAIN or EMPTY; errors exit 2. Use advisory mode first, before enabling `--check` to block anything.
 
 Install locally with `python3 -m pip install .` to use the `omitmeter` command, or run `python3 tools/pack.py` for the portable standalone script `dist/omitmeter.py`.
 
-## How qualification works
+## When OmitMeter stays quiet
 
 Walk the first-parent history of `HEAD` from oldest to newest. Exclude commits with zero or more than 12 changed paths. After 20 eligible warm-up commits, each subsequent eligible commit is evaluated **before** learning from it:
 
@@ -90,7 +105,7 @@ python3 omitmeter.py --demo --budget 0.05 --check   # ABSTAIN, exit 0
 
 Same history, different alert budget. The second run abstains because 6% exceeds 5%.
 
-## Limitations and real omission evidence
+## What the numbers miss
 
 Hidden paths are artificial omissions. Intact historical commits are not known to be complete, so their alert rate is **not a verified false-positive rate**. The qualification policy is evaluated on available history, not an independent future test set. Passing does not establish defect prevention or real-world omission recall. Renames, broad edits and changing team conventions can obscure relationships.
 
@@ -112,9 +127,11 @@ python3 omitmeter.py --demo --cases labels.json --json
 
 This checks raw historical suggestions against independent labels without training or tuning on them. See [validation and reproducibility](docs/validation.md).
 
-## Research and development
+## Prior work
 
 The [eROSE project at Saarland University](https://www.st.cs.uni-saarland.de/softevo/erose/) used mined associations to recommend related software changes. Zimmermann, Weißgerber, Diehl and Zeller, [*Mining Version Histories to Guide Software Changes*](https://www.st.cs.uni-saarland.de/edu/softmine2007/Papers/zimmermann05a.pdf), IEEE Transactions on Software Engineering, 2005, investigated how mining earlier changes can help prevent incomplete changes. OmitMeter applies that established idea at file level with local chronological replay, an alert budget and automatic abstention.
+
+## Tests
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -122,5 +139,9 @@ node tests/dashboard.cjs docs/demo.html
 ```
 
 Python integration tests create disposable repositories; the Node 18+ dashboard test uses a DOM stand-in, not a browser.
+
+## Feedback
+
+If a warning was useless, [open an issue](https://github.com/0xDemigod/OmitMeter/issues) with the history window, alert budget and anonymized counts. A tiny fake repo that reproduces the problem beats a screenshot of private code. Leave out private reports, paths and commit IDs.
 
 [MIT License](LICENSE)

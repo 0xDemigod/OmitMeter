@@ -34,6 +34,51 @@ masked trials. These results describe the fixture alone.
    targets using today's tracked paths. Rank by descending conditional
    frequency, shared count and lift, then lexical target and source.
 
+## Four public-repository sanity checks
+
+These are fixed snapshots of four public Python projects, using the same
+window of 500 first-parent commits, 20 eligible-commit warm-up and default 10%
+alert budget for every project. No thresholds were changed. The clean
+checkouts all return EMPTY (nothing staged); the last column is the historical
+qualification gate, not a verdict on a current patch.
+
+| Repository snapshot | Eligible / 500 | Recovered / hidden | Popularity hits | Correct / guesses | Intact alerts | Gate |
+|---|---:|---:|---:|---:|---:|---|
+| [pallets/flask @ 49943b5a9441](https://github.com/pallets/flask/commit/49943b5a94413a530761350f04e896f76e8d620e) | 458 | 50/276 | 40 | 50/93 (53.8%) | 84/438 (19.2%) | Fail |
+| [pallets/click @ fb0a8e1a6283](https://github.com/pallets/click/commit/fb0a8e1a6283e5267478120a6cc0a01909fff3b0) | 464 | 57/305 | 57 | 57/118 (48.3%) | 103/444 (23.2%) | Fail |
+| [encode/httpx @ e347fb5e93b9](https://github.com/encode/httpx/commit/e347fb5e93b91f7cf63a575f595f33db8d90fe20) | 489 | 22/179 | 7 | 22/37 (59.5%) | 32/469 (6.8%) | Fail |
+| [psf/requests @ c184a0aa7339](https://github.com/psf/requests/commit/c184a0aa7339f34552864ca8adcd1b9b5191e9ea) | 492 | 20/181 | 4 | 20/26 (76.9%) | 16/472 (3.4%) | Pass |
+
+Flask fails the precision and alert-budget gates. Click also ties the popularity
+baseline; `CHANGES.rst` accounts for 33 of its 57 recovered paths and 72 of its
+103 intact alerts. HTTPX beats the baseline and stays under budget, but misses
+the 60% correct-per-guess gate narrowly. Requests passes, yet 15 of its 20
+correct recoveries are changelog or CI paths (8 `HISTORY.md`, 6
+`.github/workflows/run-tests.yml`, 1 `.github/workflows/codeql-analysis.yml`).
+Repeated process-related edits can dominate the measured signal.
+
+To reproduce, fetch the exact full commit ID from a snapshot link above,
+rather than whichever revision happens to be the default branch today.
+For example, from the OmitMeter folder:
+
+    snapshot=$(mktemp -d)
+    git -C "$snapshot" init -q
+    git -C "$snapshot" fetch --no-tags --depth 600 https://github.com/pallets/flask.git 49943b5a94413a530761350f04e896f76e8d620e
+    git -C "$snapshot" checkout -q --detach FETCH_HEAD
+    git -C "$snapshot" rev-list --first-parent --count HEAD
+    python3 omitmeter.py "$snapshot" --limit 500 --json > flask.json
+
+Repeat with each repository URL and pinned commit ID. Verify at least 501
+first-parent commits are available so the 500-commit experiment does not
+include a synthetic shallow boundary. The checker reads only Git metadata;
+the cloned projects need not be built, installed, or executed.
+
+All four results are shown, including failures. This small, nonrepresentative
+sample tests deliberately withheld paths and historical alert behavior.
+No maintainer confirmed actual omissions or complete patches, so these numbers
+do not establish real-world omission recall, a verified false-positive rate,
+or general accuracy.
+
 ## Add evidence from people
 
 Choose a history window and policy **before** reading the evaluation outcomes.
