@@ -7,11 +7,18 @@ function el(){return {
  setAttribute(k,v){this[k]=v},replaceChildren(...c){this.children=c;this.textContent=''},append(...c){this.children.push(...c)},
  scrollIntoView(){}
 }}
-const fields=Object.fromEntries([...raw.matchAll(/ id="([\w-]+)"/g)].map(m=>[m[1],el()]));
-fields.report.textContent=data;
-fields.filter.value='all';fields.search.value='';
-const doc={getElementById(id){assert(fields[id],'Missing '+id);return fields[id]},createElement(){return el()},createElementNS(){return el()}};
-Function('document',script)(doc);
+function render(reportData){
+ const fields=Object.fromEntries([...raw.matchAll(/ id="([\w-]+)"/g)].map(m=>[m[1],el()]));
+ fields.report.textContent=JSON.stringify(reportData);
+ fields.filter.value='all';fields.search.value='';
+ const doc={getElementById(id){assert(fields[id],'Missing '+id);return fields[id]},createElement(){return el()},createElementNS(){return el()}};
+ // Real markup starts hidden; the mock DOM has no HTML parser.
+ assert(raw.includes('id="alarm-summary" hidden'));
+ fields['alarm-summary'].hidden=true;
+ Function('document',script)(doc);
+ return fields;
+}
+const fields=render(report);
 const {metrics:m,trials,candidate:c}=report;
 assert(!fields.review.hidden&&fields.replay.hidden&&fields.summary.hidden);
 fields['tab-policy'].onclick();assert(fields.review.hidden&&fields.replay.hidden&&!fields.summary.hidden);
@@ -86,4 +93,33 @@ if(report.demo){
   assert.equal(fields.review.dataset.verdict,report.verdict);
  }
 }
+// Synthetic replay-only fixtures: ties are resolved by path, and nulls are
+// excluded. The winning path is deliberately placed beyond the first page.
+const hostile='<img src=x onerror=alert(1)>.py';
+function synthetic(alarms){
+ const sample=trials[0];
+ const rows=alarms.map((alarm,i)=>({...sample,id:'fixture-'+i,alarm}));
+ return render({...report,candidate:null,trials:rows,metrics:{...m,alarms:alarms.filter(a=>a!=null).length,controls:rows.length}});
+}
+const noAlarms=synthetic([null,null]);
+assert(noAlarms['alarm-summary'].hidden);
+assert.equal(noAlarms['alarm-summary'].textContent,'');
+const emptyReplay=synthetic([]);
+assert(emptyReplay['alarm-summary'].hidden);
+for(const alarms of [[...Array(16).fill(null),'z.py',hostile,'z.py',hostile,'other.py'],['other.py',hostile,'z.py',hostile,'z.py',...Array(16).fill(null)]]){
+ const view=synthetic(alarms), summary=view['alarm-summary'];
+ assert(!summary.hidden);
+ assert.equal(summary.textContent,hostile+' · 2 of 5 extra suggestions');
+ assert.equal(summary.children.length,0);
+ view.next.onclick();
+ assert.equal(summary.textContent,hostile+' · 2 of 5 extra suggestions');
+ view.filter.value='quiet';view.filter.onchange();
+ assert(!summary.hidden);
+ assert.equal(summary.textContent,hostile+' · 2 of 5 extra suggestions');
+ view.search.value='no-match';view.search.oninput();
+ assert.equal(summary.textContent,hostile+' · 2 of 5 extra suggestions');
+}
+const winner=synthetic(['z.py','a.py','z.py',null]);
+assert.equal(winner['alarm-summary'].textContent,'z.py · 2 of 3 extra suggestions');
+console.log('PASS extra-suggestion summary: full replay, tie ordering, text paths, empty and no-alert cases');
 console.log('PASS',report.verdict,trials.length,'replay events; metrics, receipts, evidence, pagination, filters, search');
