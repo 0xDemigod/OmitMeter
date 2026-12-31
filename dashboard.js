@@ -263,6 +263,24 @@
   const hiddenStatus=t=>t.hidden==null?'control':t.guess==null?'abstain':t.guess===t.hidden?'hit':'miss';
   const outcomes={control:'Control only',abstain:'Abstained',hit:'Recovered',miss:'Wrong guess'};
   put('trial-count',trials.length+' replay events');
+  // Count the full replay, not the filtered page. These are suggestions,
+  // not confirmed false positives.
+  const alarmCounts=new Map();
+  let totalAlarms=0, topPath=null, topCount=0;
+  for(const {alarm} of trials) {
+    if(alarm==null)continue;
+    ++totalAlarms;
+    const count=(alarmCounts.get(alarm)??0)+1;
+    alarmCounts.set(alarm,count);
+    if(count>topCount||(count===topCount&&alarm<topPath)){
+      topPath=alarm;
+      topCount=count;
+    }
+  }
+  if(totalAlarms){
+    put('alarm-summary',topPath+' · '+topCount+' of '+totalAlarms+' extra suggestions');
+    $('alarm-summary').hidden=false;
+  }
   let page=0, filtered=[];
   const perPage=15;
   function td(row,value,cls='') {
