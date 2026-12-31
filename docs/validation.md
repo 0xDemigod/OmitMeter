@@ -9,9 +9,9 @@ but sometimes there is no test change. It is a regression fixture, **not** a fie
     python3 omitmeter.py --demo --json > /tmp/omitmeter-demo.json
 
 The first command exits 1 (review). The second exits 0 (abstain). Nothing about the
-history changed. Six of 100 intact replays raised suggestions; the same signal fits
-a 10% alert budget but not 5%. The withheld-file test recovers 71 of 89 paths,
-versus 2 of 89 for the historical popularity baseline. The model abstains on 18
+history changed. Eight of 100 intact replays raised suggestions; the same signal fits
+a 10% alert budget but not 5%. The withheld-file test recovers 84 of 89 paths,
+versus 2 of 89 for the historical popularity baseline. The model abstains on 5
 masked trials. These results describe the fixture alone.
 
 ## Reproduce the experiment
@@ -31,8 +31,12 @@ masked trials. These results describe the fixture alone.
    is used to evaluate a past prediction.
 5. Apply the policy in the README to the entire observed window, then review
    the current index. Only the current recommendation filters out vanished
-   targets using today's tracked paths. Rank by descending conditional
-   frequency, shared count and lift, then lexical target and source.
+   targets using today's tracked paths. Ranked combines pair strength and name
+   evidence; classic uses conditional frequency, shared count and lift. Auto
+   selects ranked unless it fails the gates and classic passes them. Each
+   report shows one engine's replay. Its slider holds the engine fixed.
+   To compare raw events across windows without selecting an engine on
+   later data, specify `--ranked` or `--classic` explicitly.
 
 ## Four public-repository sanity checks
 
@@ -41,6 +45,19 @@ window of 500 first-parent commits, 20 eligible-commit warm-up and default 10%
 alert budget for every project. No thresholds were changed. The clean
 checkouts all return EMPTY (nothing staged); the last column is the historical
 qualification gate, not a verdict on a current patch.
+
+**Ranked** (use `--ranked`). These are replay suggestions before the final
+gate. None of the four qualified for ranked warnings. In auto mode Requests
+therefore uses classic, and the other three stay silent.
+
+| Repository | Recovered / hidden | Popularity hits | Correct / guesses | Intact alerts | Gate |
+|---|---:|---:|---:|---:|---|
+| Flask | 46/276 | 40 | 46/128 | 140/438 | Fail |
+| Click | 39/305 | 57 | 39/114 | 115/444 | Fail |
+| HTTPX | 35/179 | 7 | 35/76 | 75/469 | Fail |
+| Requests | 25/181 | 4 | 25/48 | 46/472 | Fail |
+
+**Classic** (use `--classic`). Same revisions and budgets:
 
 | Repository snapshot | Eligible / 500 | Recovered / hidden | Popularity hits | Correct / guesses | Intact alerts | Gate |
 |---|---:|---:|---:|---:|---:|---|
@@ -66,7 +83,8 @@ For example, from the OmitMeter folder:
     git -C "$snapshot" fetch --no-tags --depth 600 https://github.com/pallets/flask.git 49943b5a94413a530761350f04e896f76e8d620e
     git -C "$snapshot" checkout -q --detach FETCH_HEAD
     git -C "$snapshot" rev-list --first-parent --count HEAD
-    python3 omitmeter.py "$snapshot" --limit 500 --json > flask.json
+    python3 omitmeter.py "$snapshot" --ranked --limit 500 --json > flask-ranked.json
+    python3 omitmeter.py "$snapshot" --classic --limit 500 --json > flask-classic.json
 
 Repeat with each repository URL and pinned commit ID. Verify at least 501
 first-parent commits are available so the 500-commit experiment does not
@@ -91,7 +109,7 @@ a later correction. A file that was already included is not an omission.
 
 Save this illustrative pair as labels.json and run:
 
-    python3 omitmeter.py --demo --cases labels.json --json
+    python3 omitmeter.py --demo --ranked --cases labels.json --json
 
 These two *invented* labels exercise one confirmed omission and one false
 alert. For real evaluation drop --demo and pass a local repository path.

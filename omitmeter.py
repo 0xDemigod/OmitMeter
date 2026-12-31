@@ -10,7 +10,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-from gitio import read_repo, tracked_paths
+from gitio import read_repo, tracked_paths, unstaged_paths, untracked_paths
+import conventions
+import pairs
 
 ASSETS = None
 MAX_PATHS = 12
@@ -85,6 +87,87 @@ class History:
         return next((path for path in self.leaders if path not in visible), None)
 
 
+def _review_order(row):
+    return not row["unstaged"], -row["score"], row["path"], row["source"]
+
+
+class Companions:
+    """Combine two sources of evidence. A name match alone never blocks a commit."""
+
+    def __init__(self):
+        self.pairs = pairs.Index()
+        self.names = conventions.build_index([])
+
+    def learn(self, event):
+        self.pairs.learn(event)
+        self.names.update(event["files"])
+
+    def rank(self, staged, tracked=None, dirty=None, *, automatic=False):
+        if not 1 <= len(staged) <= MAX_PATHS:
+            return []
+        inventory = self.pairs.freq if tracked is None else tracked
+        names = self.names if tracked is None else tracked
+        by_path = {}
+        for match in conventions.rank([], staged, names, limit=None):
+            by_path.setdefault(match["path"], match)
+        ranked = []
+        if automatic:
+            # One-off neighbors of busy files can dominate the replay cost.
+            # Only a name match or a repeated edge can pass the support rule.
+            possible = set(by_path)
+            for source in staged:
+                possible.update(self.pairs.repeated.get(source, ()))
+            inventory = {path for path in possible if path in inventory}
+        for pair in self.pairs.rank(staged, inventory, limit=None):
+            target = pair["path"]
+            match = by_path.pop(target, None)
+            score = pair["score"]
+            if match:
+                # The two signals are correlated. Never interpret rank as odds.
+                score += .6 * match["score"] * (1 - score)
+                if pair["source"] == match["source"]:
+                    pair["detail"] += "; " + match["detail"]
+                else:
+                    pair["detail"] += "; name matches another staged path"
+            support = self.pairs.edges[pair["source"]][target][0]
+            if automatic and (score < .50 or (support < 2 and not match)):
+                continue
+            # A single scaffolding commit doesn't make unrelated local edits
+            # companions. Require a second observation or independent names.
+            if dirty is not None and not match and support < 2:
+                continue
+            pair["score"] = round(score, 6)
+            if automatic or score >= .30 or (match and dirty and target in dirty):
+                ranked.append(pair)
+        if not automatic:
+            ranked.extend(by_path.values())
+        for row in ranked:
+            row["unstaged"] = dirty is not None and row["path"] in dirty
+        ranked.sort(key=_review_order)
+        return ranked[:1 if automatic else 3]
+
+    def predict(self, visible):
+        rows = self.rank(visible, automatic=True)
+        return rows[0]["path"] if rows else None
+
+    def candidate(self, model, staged, tracked):
+        rows = self.rank(staged, tracked, automatic=True)
+        if not rows:
+            return None
+        row = rows[0]
+        source, target = row["source"], row["path"]
+        history = model.receipts[source][::-1]
+        support = model.pairs[source][target]
+        confidence = support / model.freq[source]
+        row.pop("unstaged")
+        return dict(**row, support=support, seen=model.freq[source], confidence=confidence,
+                    lift=confidence * model.total / model.freq[target],
+                    timeline=[dict(id=sha, together=target in files)
+                              for sha, files in reversed(history[:15])],
+                    evidence=[sha for sha, files in history if target in files][:5],
+                    counterexamples=[sha for sha, files in history if target not in files][:3])
+
+
 def policy(metrics, budget):
     m = metrics
     failures = []
@@ -101,14 +184,19 @@ def policy(metrics, budget):
     return failures
 
 
-def analyze(events, staged, budget=0.1, demo=False, tracked=None):
-    """Replay the first-parent stream from oldest to newest; never train on the target."""
+def analyze(events, staged, budget=0.1, demo=False, tracked=None, *, ranked=False, dirty=None):
+    """Replay past changes before learning them. For CLI defaults use review().
+
+    The library keeps classic scoring by default for callers comparing old reports.
+    """
     if not 0 <= budget <= 1:
         raise ValueError("budget must be a fraction from 0 to 1")
     events = list(events)
     staged = sorted(set(staged))
     trials = []
     model = History()
+    related = Companions()
+    predictor = related if ranked else model
     for entry in events:
         files = sorted(set(entry["files"]))
         if not 1 <= len(files) <= MAX_PATHS:
@@ -116,15 +204,18 @@ def analyze(events, staged, budget=0.1, demo=False, tracked=None):
         sha = entry["id"]
         if model.total >= WARMUP:
             row = dict(id=sha, files=files, hidden=None, guess=None,
-                       baseline=None, alarm=model.predict(files))
+                       baseline=None, alarm=predictor.predict(files))
             if len(files) > 1:
                 # The commit ID determines only which file to hide, never model inputs.
                 sample = int.from_bytes(hashlib.sha256(sha.encode()).digest()[:8], "big")
                 hidden = files[sample % len(files)]
                 visible = set(files) - {hidden}
-                row.update(hidden=hidden, guess=model.predict(visible), baseline=model.popular(visible))
+                guess = predictor.predict(visible)
+                baseline = model.popular(visible)
+                row.update(hidden=hidden, guess=guess, baseline=baseline)
             trials.append(row)
         model.learn(sha, files)
+        related.learn({"id": sha, "files": files})
     masked = [t for t in trials if t["hidden"] is not None]
     metrics = dict(trials=len(masked), controls=len(trials),
                    attempts=sum(t["guess"] is not None for t in masked),
@@ -132,7 +223,9 @@ def analyze(events, staged, budget=0.1, demo=False, tracked=None):
                    baseline_hits=sum(t["baseline"] == t["hidden"] for t in masked),
                    alarms=sum(t["alarm"] is not None for t in trials))
     failures = policy(metrics, budget)
-    candidate = model.recommend(staged, receipts=True, tracked=tracked)
+    candidate = (related.candidate(model, staged, tracked) if ranked
+                 else model.recommend(staged, receipts=True, tracked=tracked))
+    review_list = related.rank(staged, tracked, dirty)
     verdict = "abstain"
     if not staged:
         verdict, reason = "empty", "Nothing staged. Stage a change and rerun."
@@ -141,12 +234,34 @@ def analyze(events, staged, budget=0.1, demo=False, tracked=None):
     elif failures:
         reason = "Historical gate: " + "; ".join(failures) + "."
     elif not candidate:
-        reason = "No unstaged path met the support, frequency and lift thresholds."
+        reason = ("No tracked companion met the automatic ranking threshold." if ranked else
+                  "No unstaged path met the support, frequency and lift thresholds.")
     else:
-        verdict, reason = "review", "This file usually changes with your staged path."
-    return dict(demo=demo, history=len(events), eligible=model.total, staged=staged,
+        verdict = "review"
+        reason = candidate.get("detail", "This file usually changes with your staged path.")
+    return dict(engine="ranked" if ranked else "classic", review_list=review_list,
+                worktree=dirty is not None, partial=sorted(set(staged).intersection(dirty or ())),
+                demo=demo, history=len(events), eligible=model.total, staged=staged,
                 verdict=verdict, reason=reason, candidate=candidate, budget=budget,
                 qualified=not failures, metrics=metrics, trials=trials, failed_checks=failures)
+
+
+def review(events, staged, budget=.10, demo=False, tracked=None, *, dirty=None, engine="auto"):
+    """Choose one policy from past data alone, never by observing the staged hit."""
+    if engine not in {"auto", "classic", "ranked"}:
+        raise ValueError("Unknown warning policy")
+    events, staged = list(events), list(staged)
+    report = analyze(events, staged, budget, demo, tracked, ranked=engine != "classic", dirty=dirty)
+    report["selection"] = engine
+    if engine == "auto" and not report["qualified"]:
+        # Do not throw away a qualified legacy model on repositories where the
+        # new one is too noisy. Never combine warnings from different engines.
+        legacy = analyze(events, staged, budget, demo, tracked, dirty=dirty)
+        if legacy["qualified"]:
+            legacy["selection"] = engine
+            legacy["ranked_failures"] = report["failed_checks"]
+            return legacy
+    return report
 
 
 def evaluate_cases(report, labels):
@@ -214,7 +329,7 @@ def dashboard(report):
     return page.replace(marker, 'id="report">'+payload+'</script>')
 
 
-def display(r):
+def display(r, show_list=False):
     m = r["metrics"]
     heading = "OMITMETER" + (" / SYNTHETIC DEMO" if r["demo"] else "")
     print(heading, "·", r["verdict"].upper())
@@ -225,6 +340,25 @@ def display(r):
         print("Together:", " ".join(c["evidence"]))
         print("Apart:   ", " ".join(c["counterexamples"]) or "none observed")
     print(r["reason"])
+    if r.get("ranked_failures"):
+        print("Using classic history; ranked checks failed: " + "; ".join(r["ranked_failures"]))
+    if r["partial"]:
+        print("Staged paths with additional unstaged changes:")
+        for path in r["partial"]:
+            print("  ", ascii(path))
+    manual = [row for row in r["review_list"]
+              if r["verdict"] != "review" or row["path"] != r["candidate"]["path"]
+              or row["unstaged"]]
+    if not show_list:
+        manual = [row for row in manual if row["unstaged"]]
+    if manual:
+        print("Manual review only (does not affect --check):")
+        for row in manual:
+            mark = "[unstaged change] " if row["unstaged"] else ""
+            if row.get("untracked"):
+                mark = "[new file] "
+            print("  " + mark + ascii(row["path"]) + " via " + ascii(row["source"])
+                  + ": " + row["detail"])
     print(f"Hidden recovery: {m['hits']}/{m['trials']} vs popularity {m['baseline_hits']}/{m['trials']} · {m['attempts']} guesses")
     print(f"Intact alerts: {m['alarms']}/{m['controls']} · budget {r['budget']:.1%}")
     if "cases" in r:
@@ -236,6 +370,16 @@ def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("repo", nargs="?", type=Path, default=Path.cwd())
     cli.add_argument("--demo", action="store_true", help="use built-in synthetic history")
+    cli.add_argument("--list", dest="review_list", action="store_true", help="print up to three related files for manual review")
+    cli.add_argument("--include-new", action="store_true",
+                     help="also review new companion paths with --worktree")
+    cli.add_argument("--worktree", action="store_true", help="prioritize related unstaged changes and show partial staging")
+    engine = cli.add_mutually_exclusive_group()
+    engine.add_argument("--classic", dest="engine", action="store_const", const="classic",
+                        help="use only the original four-co-edit warning policy")
+    engine.add_argument("--ranked", dest="engine", action="store_const", const="ranked",
+                        help="disable the classic fallback")
+    cli.set_defaults(engine="auto")
     cli.add_argument("--limit", type=int, default=500, help="first-parent window (1–5000)")
     cli.add_argument("--budget", type=float, default=.10, help="maximum intact alert rate (0–1)")
     cli.add_argument("--html", type=Path, help="save a standalone interactive report to a new file")
@@ -243,12 +387,28 @@ def main(argv=None):
     cli.add_argument("--json", action="store_true", help="emit JSON only")
     cli.add_argument("--check", action="store_true", help="exit 1 for review, otherwise 0; errors use 2")
     args = cli.parse_args(argv)
+    if args.include_new and not args.worktree:
+        cli.error("--include-new requires --worktree")
+    if args.demo and args.worktree:
+        cli.error("--worktree needs a real repository, not --demo")
     if not 1 <= args.limit <= 5000:
         cli.error("--limit must be 1–5000")
     try:
         events, staged = sample_history() if args.demo else read_repo(args.repo, args.limit)
         tracked = None if args.demo or not staged else tracked_paths(args.repo)
-        report = analyze(events, staged, args.budget, args.demo, tracked)
+        dirty = unstaged_paths(args.repo) if args.worktree and staged else (set() if args.worktree else None)
+        report = review(events, staged, args.budget, args.demo, tracked,
+                        engine=args.engine, dirty=dirty)
+        if args.include_new and 1 <= len(report["staged"]) <= MAX_PATHS:
+            new = untracked_paths(args.repo)
+            # Never train on new files or let them affect a blocking verdict.
+            # Only include unambiguous companions, not the whole untracked tree.
+            matches = conventions.rank([], staged, tracked | new, limit=None)
+            rows = {r["path"]: r for r in report["review_list"]}
+            for match in matches:
+                if match["path"] in new:
+                    rows.setdefault(match["path"], dict(match, unstaged=True, untracked=True))
+            report["review_list"] = sorted(rows.values(), key=_review_order)[:3]
         if args.cases:
             labels = json.loads(args.cases.read_text(encoding="utf-8"))
             report["cases"] = evaluate_cases(report, labels)
@@ -262,7 +422,7 @@ def main(argv=None):
         if args.json:
             print(json.dumps(report, ensure_ascii=True, indent=2))
         else:
-            display(report)
+            display(report, args.review_list)
             if args.html:
                 print("Saved", ascii(str(args.html)), "· private paths and commit IDs may be present")
         return int(args.check and report["verdict"] == "review")

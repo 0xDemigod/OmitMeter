@@ -11,6 +11,9 @@
     return;
   }
   const {metrics:m, trials, candidate:c} = report;
+  const ranked=report.engine==='ranked';
+  const engine=ranked?'Ranked':'Classic';
+  const automatic=report.selection==='auto';
   const panes = {review:'review', replay:'replay', policy:'summary'};
   function openTab(name) {
     for(const [tab,id] of Object.entries(panes)) {
@@ -49,6 +52,7 @@
   put('verdict',verdict[0]);
   put('verdict-badge',verdict[1]);
   put('reason',report.reason);
+  put('engine-label',engine+(automatic?' · auto selection':''));
   const candidateVisible = c!=null;
   $('candidate').hidden = !candidateVisible;
   $('review-header').hidden = candidateVisible && report.verdict==='review';
@@ -56,8 +60,10 @@
   $('no-candidate').hidden=candidateVisible;
   $('back-candidate').hidden=!candidateVisible;
   $('verdict-badge').dataset.status=report.verdict;
+  $('candidate-detail').hidden=!ranked||!c?.detail;
+  if(!$('candidate-detail').hidden) put('candidate-detail',c.detail);
   if (candidateVisible) {
-    put('candidate-label',report.verdict==='review'?'Unstaged candidate':'Suppressed candidate');
+    put('candidate-label',report.verdict==='review'?'Automatic warning':'Suppressed warning candidate');
     put('candidate-item-path',c.path);
     put('candidate-item-status',report.verdict==='review'?'Review':'Suppressed');
     $('candidate-item').title=c.path;
@@ -96,11 +102,19 @@
   }
   $('candidate-item').onclick=selectCandidate;
   $('back-candidate').onclick=selectCandidate;
+  const partial=new Set(report.worktree?report.partial:[]);
   for(const path of report.staged) {
     const li=document.createElement('li'), button=document.createElement('button');
     button.type='button';
     button.className='file-row';
-    button.textContent=path;
+    const name=document.createElement('code');
+    name.textContent=path;
+    button.append(name);
+    if(partial.has(path)) {
+      const state=document.createElement('small');
+      state.textContent='Partially staged';
+      button.append(state);
+    }
     button.title=path;
     button.setAttribute('aria-pressed','false');
     button.onclick=()=>{
@@ -122,6 +136,36 @@
   }
   if(!report.staged.length) list('staged',[],'No staged changes.');
   selectCandidate();
+
+  // Keep the manual ranking separate from the single-candidate warning policy.
+  // Position conveys rank without presenting a score as a probability.
+  const manual=(report.review_list||[]).filter(entry=>
+    report.verdict!=='review' || entry.path!==c?.path || entry.unstaged
+  );
+  $('review-list').hidden=!Array.isArray(report.review_list)||!report.staged.length||
+    (!manual.length&&report.verdict==='review');
+  if(!$('review-list').hidden) {
+    put('worktree-status',report.worktree?'Unstaged changes checked':'Unstaged changes not checked');
+    put('review-list-note',manual.length?
+      'Ranked for manual review. These are not warnings or proof of a missing file.':
+      'No related paths to check.');
+    for(const entry of manual) {
+      const row=document.createElement('li');
+      const path=document.createElement('code');
+      path.textContent=entry.path;
+      row.append(path);
+      if(report.worktree && entry.unstaged) {
+        const status=document.createElement('small');
+        status.textContent=entry.untracked?'New file':'Unstaged edits';
+        row.append(status);
+      }
+      const why=document.createElement('p'), source=document.createElement('code');
+      source.textContent=entry.source;
+      why.append('From ',source,' · '+entry.detail);
+      row.append(why);
+      $('review-paths').append(row);
+    }
+  }
 
   // Every column represents one of the source file's observed commits.
   // The target marker appears only if that candidate changed in the same commit.
@@ -189,8 +233,16 @@
   }
   if(nodes.length) nodes.at(-1).onclick();
   put('qualification',report.qualified?'History qualified':'History did not qualify');
+  put('gate-title',engine+' warning policy');
+  put('selection-note',report.ranked_failures?.length
+    ? 'Auto selected Classic because Ranked did not qualify: '+report.ranked_failures.join('; ')+'. Classic passed all historical checks.'
+    : automatic ? 'Auto selected '+engine+'.'+(report.qualified?' The historical checks passed.':' The historical checks did not pass.')
+    : engine+' warning engine.');
+  if(ranked) {
+    put('candidate-rule','Automatic candidates need at least one prior co-edit and a combined rank of 0.50 or higher. A single co-edit also needs a name match.');
+  }
   $('qualification').dataset.status=report.qualified?'pass':'fail';
-  put('coverage',report.eligible+' of '+report.history+' commits were eligible. '+m.controls+
+  put('coverage','These metrics exclude the manual review list. '+report.eligible+' of '+report.history+' commits were eligible. '+m.controls+
     ' intact controls after warm-up; '+m.trials+' hidden-file trials.');
   const hiddenRate=rate(m.hits,m.trials), precision=rate(m.hits,m.attempts);
   const alarmRate=rate(m.alarms,m.controls), baselineRate=rate(m.baseline_hits,m.trials);
@@ -227,6 +279,7 @@
   }
 
   const savedBudget=pc(report.budget);
+  put('simulation-note','Simulates the saved '+engine+' engine only. Does not select a different engine or change the saved verdict.');
   const slider=$('budget-slider');
   slider.value=Math.round(report.budget*100);
   function simulate() {
@@ -251,7 +304,7 @@
       put('budget-result','Simulated abstain: '+fail.join('; ')+'.');
     }else if(!c){
       $('budget-result').dataset.status='fail';
-      put('budget-result','Simulated abstain: no candidate meets the co-edit thresholds.');
+      put('budget-result','Simulated abstain: no candidate meets the warning thresholds.');
     }else{
       $('budget-result').dataset.status='pass';
       put('budget-result','Simulated review: all warning checks pass at this budget.');

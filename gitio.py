@@ -1,4 +1,4 @@
-"""Read-only, bounded access to Git path history and staged path names."""
+"""Read-only, bounded access to Git path history, index and worktree names."""
 import os
 from pathlib import Path
 import re
@@ -124,3 +124,32 @@ def read_repo(repo, limit=500):
 def tracked_paths(repo):
     _, index = _git(_worktree(repo), "ls-files", "--cached", "-z", "--full-name", "--", ":/")
     return set(_paths(index.removesuffix(b"\0")))
+
+
+def unstaged_paths(repo):
+    """Tracked paths changed since staging, including deletions and partial edits.
+
+    Git may compare file contents locally, but returns only names. Don't enter
+    submodules or report untracked files.
+    """
+    repo = _worktree(repo)
+    # Even ls-files -m can run a clean filter to check a touched file.
+    # Disabling the filter would compare raw bytes against the filtered index
+    # and wrongly flag clean files, so decline worktree mode instead.
+    status, _ = _git(repo, "config", "--includes", "--name-only", "--get-regexp",
+                     r"^filter\..*\.(clean|process)$", check=False)
+    if status == 0:
+        raise ValueError("Local Git filters configured; run without --worktree.")
+    if status != 1:
+        raise ValueError("Could not check the repository for Git filters.")
+    # Unlike git diff, ls-files -m checks for stat-only changes without
+    # refreshing the on-disk index. Missing paths also count as modified.
+    _, changed = _git(repo, "ls-files", "--modified", "-z", "--full-name", "--", ":/")
+    return set(_paths(changed.removesuffix(b"\0")))
+
+
+def untracked_paths(repo):
+    """Only for explicit --include-new. Honor repository ignore rules."""
+    _, names = _git(_worktree(repo), "ls-files", "--others", "--exclude-standard",
+                    "-z", "--full-name", "--", ":/")
+    return set(_paths(names.removesuffix(b"\0")))

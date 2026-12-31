@@ -142,6 +142,7 @@ main{
   color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.025em;
 }
 .file-sidebar header h2,.file-sidebar header h3{padding:0}
+#engine-label{padding:0 14px 6px;font:11px/1.4 var(--mono);color:var(--quiet)}
 .file-sidebar .path-list,#staged{list-style:none;margin:0;padding:0 0 8px}
 .file-sidebar .path-list li,#staged li{
   position:relative;display:flex;gap:8px;align-items:flex-start;
@@ -189,6 +190,20 @@ main{
 }
 .pill[data-status="pass"]{color:var(--green);background:var(--green-soft);border-color:#3a6050}
 .pill[data-status="fail"]{color:var(--git-hot);background:var(--git-soft);border-color:#7b3846}
+.review-list{margin-bottom:18px;padding-bottom:13px;border-bottom:1px solid var(--line)}
+.review-list .section-head{gap:4px 12px;margin-bottom:4px}
+#review-list-title{font:600 16px/1.35 var(--mono);letter-spacing:-.03em}
+#worktree-status{font:11px/1.4 var(--mono);color:var(--quiet)}
+.review-list p{font-size:12px;overflow-wrap:anywhere}
+#review-paths{margin:8px 0 0;padding-left:28px;list-style-type:decimal-leading-zero}
+#review-paths:empty{display:none}
+#review-paths li{padding:7px 0 7px 5px}
+#review-paths li+li{border-top:1px solid var(--line-soft)}
+#review-paths li::marker{font:11px var(--mono);color:var(--quiet)}
+#review-paths li>code{font-weight:600}
+#review-paths small{display:inline-block;margin-left:10px;color:var(--green)}
+#review-paths p{margin-top:2px}
+#review-paths p code{color:var(--blue)}
 #candidate{min-width:0}
 #candidate-label{font-size:11px;color:var(--muted);margin:0 0 6px}
 #candidate-path{font:600 clamp(16px,2vw,21px)/1.35 var(--mono);overflow-wrap:anywhere;color:var(--text)}
@@ -298,6 +313,7 @@ main{
 }
 #replay h2,#summary h2{font-size:19px}
 #replay>p,#coverage{margin:7px 0 16px;max-width:90ch;font-size:12px}
+#selection-note{margin:-10px 0 16px;max-width:90ch;font-size:12px;overflow-wrap:anywhere}
 #trial-count{color:var(--muted);font:11px var(--mono)}
 .toolbar{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
@@ -461,6 +477,8 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath fill='none' stroke='black' stroke-width='1.1' d='M2 1h6l4 4v10H2zM8 1v4h4M4.6 9h4.8M7 6.6v4.8'/%3E%3C/svg%3E");
 }
 .file-row:hover:not(:disabled){background:var(--hover);border-color:transparent}
+#staged .file-row{display:grid;grid-template-columns:13px minmax(0,1fr);gap:3px 8px}
+#staged .file-row small{grid-column:2;color:var(--green);font-family:var(--sans)}
 .file-row[aria-pressed="true"],#candidate-item[aria-pressed="true"]{
   background:var(--selected);border-left-color:var(--git);
 }
@@ -606,7 +624,8 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
         <aside class="file-sidebar" aria-label="Changed files">
           <h2 id="staged-label">Staged files</h2>
           <ul id="staged" class="path-list"></ul>
-          <h2>Review candidate</h2>
+          <h2>Automatic warning</h2>
+          <p id="engine-label"></p>
           <button id="candidate-item" class="file-row candidate" type="button" aria-pressed="false" hidden><span id="candidate-item-path"></span><small id="candidate-item-status"></small></button>
           <p id="no-candidate" class="empty-note" hidden>No candidate</p>
         </aside>
@@ -617,14 +636,23 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
           </header>
           <div id="selected-file" class="selected-file" hidden>
             <h2 id="selected-path"></h2>
-            <p>One suggestion per diff. Select the highlighted pair to see the evidence.</p>
-            <button type="button" id="back-candidate">View review candidate</button>
+            <p>The warning policy considers one candidate per diff.</p>
+            <button type="button" id="back-candidate">View warning evidence</button>
           </div>
+          <section class="review-list" id="review-list" aria-labelledby="review-list-title" hidden>
+            <div class="section-head">
+              <h2 id="review-list-title">Review list</h2>
+              <span id="worktree-status"></span>
+            </div>
+            <p id="review-list-note"></p>
+            <ol id="review-paths"></ol>
+          </section>
           <div id="candidate" class="candidate-grid" hidden>
             <div class="candidate-main">
-              <p id="candidate-label" class="eyebrow" hidden></p>
+              <p id="candidate-label" class="eyebrow"></p>
               <h2 id="candidate-path" class="path"></h2>
               <p id="candidate-note"></p>
+              <p id="candidate-detail" hidden></p>
               <p class="source-line">Staged path: <code id="source"></code></p>
             </div>
             <dl class="candidate-stats">
@@ -656,8 +684,9 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
       </div>
     </section>
     <section id="summary" class="pane summary-panel" role="tabpanel" aria-labelledby="tab-policy" hidden>
-      <div class="section-head"><h2 id="summary-title">Validation policy</h2><span id="qualification" class="pill"></span></div>
+      <div class="section-head"><h2 id="summary-title">Automatic warning policy</h2><span id="qualification" class="pill"></span></div>
       <p id="coverage"></p>
+      <p id="selection-note"></p>
       <div class="metrics-grid">
         <div class="metric"><span>Hidden-file hit rate</span><strong id="hits"></strong><small id="hits-count"></small></div>
         <div class="metric"><span>Hidden-file precision</span><strong id="precision"></strong><small id="precision-count"></small></div>
@@ -673,14 +702,14 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
           <p id="comparison-note"></p>
         </div>
         <div class="gate">
-          <h3>Warning policy</h3>
+          <h3 id="gate-title">Warning policy</h3>
           <p id="gate"></p>
           <ul id="gate-tests" class="gate-tests"></ul>
-          <p class="small">Each candidate must also have ≥4 shared commits, ≥65% co-edit frequency, and lift ≥1.2×.</p>
+          <p id="candidate-rule" class="small">Each candidate must also have ≥4 shared commits, ≥65% co-edit frequency, and lift ≥1.2×.</p>
         </div>
       </div>
       <div id="budget-simulator" class="budget-simulator">
-        <div><h3>Alert budget simulator</h3><p>Does not change the saved verdict.</p></div>
+        <div><h3>Alert budget simulator</h3><p id="simulation-note">Does not change the saved verdict.</p></div>
         <div class="budget-control">
           <label for="budget-slider">Simulated budget <output id="budget-value"></output></label>
           <input id="budget-slider" type="range" min="0" max="100" step="1" value="10">
@@ -699,7 +728,7 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
     </section>
     <section id="replay" class="pane replay-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>
       <div class="section-head"><h2 id="replay-title">Commit replay</h2><span id="trial-count"></span></div>
-      <p class="history-note">Oldest first · intact and hidden-file trials</p>
+      <p class="history-note">Automatic warning candidates · oldest first · intact and hidden-file trials</p>
       <div class="toolbar">
         <label for="filter">Outcome
           <select id="filter"><option value="all">All replay events</option><option value="hit">Correct recovery</option><option value="miss">Wrong suggestion</option><option value="abstain">Hidden trial: no suggestion</option><option value="alarm">Intact alert</option><option value="quiet">Intact: no suggestion</option><option value="control">Control only (single file)</option></select>
@@ -733,7 +762,7 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
     </section>
   </main>
   <footer><span>Snapshot · no automatic changes</span><span id="footer-history"></span></footer>
-  <script type="application/json" id="report">{"demo":true,"history":120,"eligible":120,"staged":["src/ledger.py"],"verdict":"review","reason":"This file usually changes with your staged path.","candidate":{"path":"tests/test_ledger.py","source":"src/ledger.py","support":13,"seen":15,"confidence":0.8666666666666667,"lift":8.0,"timeline":[{"id":"1d7c350f17","together":true},{"id":"884fe18c7d","together":true},{"id":"97ec9a80ba","together":true},{"id":"bac127345d","together":true},{"id":"c6362882eb","together":true},{"id":"0a96959026","together":true},{"id":"3406893cec","together":false},{"id":"4db799010d","together":true},{"id":"655fe2e942","together":true},{"id":"f4cf232383","together":true},{"id":"044ad7d8c2","together":true},{"id":"d9a14d3560","together":true},{"id":"110be0b621","together":true},{"id":"88f3dac794","together":false},{"id":"77e7c703d5","together":true}],"evidence":["77e7c703d5","110be0b621","d9a14d3560","044ad7d8c2","f4cf232383"],"counterexamples":["88f3dac794","3406893cec"]},"budget":0.1,"qualified":true,"metrics":{"trials":89,"controls":100,"attempts":71,"hits":71,"baseline_hits":2,"alarms":6},"trials":[{"id":"47e15d5203","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"288ab95c90","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"bb10624e4f","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"1025b441f7","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"bac127345d","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"tests/test_ledger.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"b63ae61e27","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"c4d9936661","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"e7ddddbd4a","files":["docs/usage.md","src/receipts.py"],"hidden":"src/receipts.py","guess":null,"baseline":"src/cart.py","alarm":null},{"id":"aa9c738267","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"4151b79f04","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"efced93df1","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"c700980362","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"c6362882eb","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"dba4578e1a","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"ca170affe3","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"dc51504721","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"cb5fa66d9c","files":["docs/usage.md","src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"src/cart.py","alarm":null},{"id":"44fed3ab58","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"0e4f6c256a","files":["src/invoices.py"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"391976d378","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"0a96959026","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"fb3e51c60c","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"4b9f9ab559","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"5c6a5d3ace","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"2131667958","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"93f8a67c13","files":["docs/usage.md","src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"src/cart.py","alarm":null},{"id":"95e3eb9b7e","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"3c279e0bdd","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"3406893cec","files":["src/ledger.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_ledger.py"},{"id":"74b4ed83bf","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"67e6a8aa9d","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d3b8b76a8a","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"9515c1d961","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"c59752f7a6","files":["docs/checkout.md","src/cart.py"],"hidden":"src/cart.py","guess":null,"baseline":"docs/usage.md","alarm":"tests/test_cart.py"},{"id":"03cc57bae3","files":["docs/usage.md","src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"src/cart.py","alarm":null},{"id":"5031596162","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"4db799010d","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"tests/test_ledger.py","guess":"tests/test_ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"7f5aab4d49","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"a6d3dfe209","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"5ec0965e5f","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"12735a0ce9","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"98418bb1e4","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"bdc1fffce0","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"58e295e4f2","files":["docs/usage.md","src/tax.py","tests/test_tax.py"],"hidden":"docs/usage.md","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"655fe2e942","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"bc08a4d493","files":["src/orders.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_orders.py"},{"id":"c7a2ca719d","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d1da748354","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"e34eaa303c","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"3c8066e903","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"5f14073572","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"632b5c49ce","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"f4cf232383","files":["docs/usage.md","src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"src/cart.py","alarm":null},{"id":"ccd7e82796","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"75b1b0802c","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"46ff9082e6","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"4a108a8256","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"24b3bbccbd","files":["src/pricing.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_pricing.py"},{"id":"ab1610bef6","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"de83e26701","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"044ad7d8c2","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"b35f193e84","files":["docs/usage.md","src/orders.py","tests/test_orders.py"],"hidden":"src/orders.py","guess":"src/orders.py","baseline":"src/cart.py","alarm":null},{"id":"d463e2af6e","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"9aae26ef30","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"7bbf1c4742","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"33d1f101fb","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"59d2db36a3","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"e8cc8cd6bd","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"d9a14d3560","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"959e726d5e","files":["docs/checkout.md","src/cart.py"],"hidden":"src/cart.py","guess":null,"baseline":"docs/usage.md","alarm":"tests/test_cart.py"},{"id":"e9bf877f51","files":["docs/usage.md","src/cart.py","tests/test_cart.py"],"hidden":"docs/usage.md","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"07e55745d0","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"b103f966bc","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"7e01da46e3","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"4e5ee21e97","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"36ce530603","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"110be0b621","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"ef877878ee","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"435dc570f4","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"2c3117c493","files":["docs/usage.md","src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"src/cart.py","alarm":null},{"id":"118e5116dd","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"23390e6580","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"62a9f24f54","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"ec1e274d44","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"88f3dac794","files":["src/ledger.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_ledger.py"},{"id":"aa9ad9d8c7","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"4742a4d1e4","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d5a3989df6","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"ebb8003980","files":["docs/usage.md","src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"src/cart.py","alarm":null},{"id":"d3c0cff81d","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"9d0bc59734","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"0aa9974cca","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"77e7c703d5","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"fd5a170874","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"9eaefccd02","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"3ad1024d3e","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"30340257ad","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"a157580750","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"1301af48ba","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"94f76abc40","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null}],"failed_checks":[]}</script>
+  <script type="application/json" id="report">{"engine":"ranked","review_list":[{"path":"tests/test_ledger.py","source":"src/ledger.py","score":0.948058,"detail":"13/15 edits also changed this file; matching source and test names","unstaged":false}],"worktree":false,"partial":[],"demo":true,"history":120,"eligible":120,"staged":["src/ledger.py"],"verdict":"review","reason":"13/15 edits also changed this file; matching source and test names","candidate":{"path":"tests/test_ledger.py","source":"src/ledger.py","score":0.948058,"detail":"13/15 edits also changed this file; matching source and test names","support":13,"seen":15,"confidence":0.8666666666666667,"lift":8.0,"timeline":[{"id":"1d7c350f17","together":true},{"id":"884fe18c7d","together":true},{"id":"97ec9a80ba","together":true},{"id":"bac127345d","together":true},{"id":"c6362882eb","together":true},{"id":"0a96959026","together":true},{"id":"3406893cec","together":false},{"id":"4db799010d","together":true},{"id":"655fe2e942","together":true},{"id":"f4cf232383","together":true},{"id":"044ad7d8c2","together":true},{"id":"d9a14d3560","together":true},{"id":"110be0b621","together":true},{"id":"88f3dac794","together":false},{"id":"77e7c703d5","together":true}],"evidence":["77e7c703d5","110be0b621","d9a14d3560","044ad7d8c2","f4cf232383"],"counterexamples":["88f3dac794","3406893cec"]},"budget":0.1,"qualified":true,"metrics":{"trials":89,"controls":100,"attempts":84,"hits":84,"baseline_hits":2,"alarms":8},"trials":[{"id":"47e15d5203","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"288ab95c90","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"bb10624e4f","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"1025b441f7","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"bac127345d","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"tests/test_ledger.py","guess":"tests/test_ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"b63ae61e27","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"c4d9936661","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"e7ddddbd4a","files":["docs/usage.md","src/receipts.py"],"hidden":"src/receipts.py","guess":null,"baseline":"src/cart.py","alarm":"tests/test_receipts.py"},{"id":"aa9c738267","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"4151b79f04","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"efced93df1","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"c700980362","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"c6362882eb","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"dba4578e1a","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"ca170affe3","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"dc51504721","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"cb5fa66d9c","files":["docs/usage.md","src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"src/cart.py","alarm":null},{"id":"44fed3ab58","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"0e4f6c256a","files":["src/invoices.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_invoices.py"},{"id":"391976d378","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"0a96959026","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"fb3e51c60c","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"4b9f9ab559","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"5c6a5d3ace","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"2131667958","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"93f8a67c13","files":["docs/usage.md","src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"src/cart.py","alarm":null},{"id":"95e3eb9b7e","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"3c279e0bdd","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"3406893cec","files":["src/ledger.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_ledger.py"},{"id":"74b4ed83bf","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"67e6a8aa9d","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d3b8b76a8a","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"9515c1d961","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"c59752f7a6","files":["docs/checkout.md","src/cart.py"],"hidden":"src/cart.py","guess":null,"baseline":"docs/usage.md","alarm":"tests/test_cart.py"},{"id":"03cc57bae3","files":["docs/usage.md","src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"src/cart.py","alarm":null},{"id":"5031596162","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"4db799010d","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"tests/test_ledger.py","guess":"tests/test_ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"7f5aab4d49","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"a6d3dfe209","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"5ec0965e5f","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"12735a0ce9","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"98418bb1e4","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"bdc1fffce0","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"58e295e4f2","files":["docs/usage.md","src/tax.py","tests/test_tax.py"],"hidden":"docs/usage.md","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"655fe2e942","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"bc08a4d493","files":["src/orders.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_orders.py"},{"id":"c7a2ca719d","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d1da748354","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"e34eaa303c","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"3c8066e903","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"5f14073572","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"632b5c49ce","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"f4cf232383","files":["docs/usage.md","src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"src/cart.py","alarm":null},{"id":"ccd7e82796","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"75b1b0802c","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"46ff9082e6","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"4a108a8256","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"24b3bbccbd","files":["src/pricing.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_pricing.py"},{"id":"ab1610bef6","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"de83e26701","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"044ad7d8c2","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"b35f193e84","files":["docs/usage.md","src/orders.py","tests/test_orders.py"],"hidden":"src/orders.py","guess":"src/orders.py","baseline":"src/cart.py","alarm":null},{"id":"d463e2af6e","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"9aae26ef30","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"7bbf1c4742","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"33d1f101fb","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"59d2db36a3","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"e8cc8cd6bd","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"d9a14d3560","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"959e726d5e","files":["docs/checkout.md","src/cart.py"],"hidden":"src/cart.py","guess":null,"baseline":"docs/usage.md","alarm":"tests/test_cart.py"},{"id":"e9bf877f51","files":["docs/usage.md","src/cart.py","tests/test_cart.py"],"hidden":"docs/usage.md","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"07e55745d0","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"b103f966bc","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"7e01da46e3","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"4e5ee21e97","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"36ce530603","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"110be0b621","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"ef877878ee","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"435dc570f4","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"2c3117c493","files":["docs/usage.md","src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"src/cart.py","alarm":null},{"id":"118e5116dd","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"23390e6580","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"62a9f24f54","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"ec1e274d44","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"88f3dac794","files":["src/ledger.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_ledger.py"},{"id":"aa9ad9d8c7","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"4742a4d1e4","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d5a3989df6","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"ebb8003980","files":["docs/usage.md","src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"src/cart.py","alarm":null},{"id":"d3c0cff81d","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"9d0bc59734","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"0aa9974cca","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"77e7c703d5","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"fd5a170874","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"9eaefccd02","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"3ad1024d3e","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"30340257ad","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"a157580750","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"1301af48ba","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"94f76abc40","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null}],"failed_checks":[],"selection":"auto"}</script>
   <script>
 /* OmitMeter — render the inert audit data, never inject repository strings as HTML. */
 'use strict';
@@ -748,6 +777,9 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
     return;
   }
   const {metrics:m, trials, candidate:c} = report;
+  const ranked=report.engine==='ranked';
+  const engine=ranked?'Ranked':'Classic';
+  const automatic=report.selection==='auto';
   const panes = {review:'review', replay:'replay', policy:'summary'};
   function openTab(name) {
     for(const [tab,id] of Object.entries(panes)) {
@@ -786,6 +818,7 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   put('verdict',verdict[0]);
   put('verdict-badge',verdict[1]);
   put('reason',report.reason);
+  put('engine-label',engine+(automatic?' · auto selection':''));
   const candidateVisible = c!=null;
   $('candidate').hidden = !candidateVisible;
   $('review-header').hidden = candidateVisible && report.verdict==='review';
@@ -793,8 +826,10 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   $('no-candidate').hidden=candidateVisible;
   $('back-candidate').hidden=!candidateVisible;
   $('verdict-badge').dataset.status=report.verdict;
+  $('candidate-detail').hidden=!ranked||!c?.detail;
+  if(!$('candidate-detail').hidden) put('candidate-detail',c.detail);
   if (candidateVisible) {
-    put('candidate-label',report.verdict==='review'?'Unstaged candidate':'Suppressed candidate');
+    put('candidate-label',report.verdict==='review'?'Automatic warning':'Suppressed warning candidate');
     put('candidate-item-path',c.path);
     put('candidate-item-status',report.verdict==='review'?'Review':'Suppressed');
     $('candidate-item').title=c.path;
@@ -833,11 +868,19 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   }
   $('candidate-item').onclick=selectCandidate;
   $('back-candidate').onclick=selectCandidate;
+  const partial=new Set(report.worktree?report.partial:[]);
   for(const path of report.staged) {
     const li=document.createElement('li'), button=document.createElement('button');
     button.type='button';
     button.className='file-row';
-    button.textContent=path;
+    const name=document.createElement('code');
+    name.textContent=path;
+    button.append(name);
+    if(partial.has(path)) {
+      const state=document.createElement('small');
+      state.textContent='Partially staged';
+      button.append(state);
+    }
     button.title=path;
     button.setAttribute('aria-pressed','false');
     button.onclick=()=>{
@@ -859,6 +902,36 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   }
   if(!report.staged.length) list('staged',[],'No staged changes.');
   selectCandidate();
+
+  // Keep the manual ranking separate from the single-candidate warning policy.
+  // Position conveys rank without presenting a score as a probability.
+  const manual=(report.review_list||[]).filter(entry=>
+    report.verdict!=='review' || entry.path!==c?.path || entry.unstaged
+  );
+  $('review-list').hidden=!Array.isArray(report.review_list)||!report.staged.length||
+    (!manual.length&&report.verdict==='review');
+  if(!$('review-list').hidden) {
+    put('worktree-status',report.worktree?'Unstaged changes checked':'Unstaged changes not checked');
+    put('review-list-note',manual.length?
+      'Ranked for manual review. These are not warnings or proof of a missing file.':
+      'No related paths to check.');
+    for(const entry of manual) {
+      const row=document.createElement('li');
+      const path=document.createElement('code');
+      path.textContent=entry.path;
+      row.append(path);
+      if(report.worktree && entry.unstaged) {
+        const status=document.createElement('small');
+        status.textContent=entry.untracked?'New file':'Unstaged edits';
+        row.append(status);
+      }
+      const why=document.createElement('p'), source=document.createElement('code');
+      source.textContent=entry.source;
+      why.append('From ',source,' · '+entry.detail);
+      row.append(why);
+      $('review-paths').append(row);
+    }
+  }
 
   // Every column represents one of the source file's observed commits.
   // The target marker appears only if that candidate changed in the same commit.
@@ -926,8 +999,16 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   }
   if(nodes.length) nodes.at(-1).onclick();
   put('qualification',report.qualified?'History qualified':'History did not qualify');
+  put('gate-title',engine+' warning policy');
+  put('selection-note',report.ranked_failures?.length
+    ? 'Auto selected Classic because Ranked did not qualify: '+report.ranked_failures.join('; ')+'. Classic passed all historical checks.'
+    : automatic ? 'Auto selected '+engine+'.'+(report.qualified?' The historical checks passed.':' The historical checks did not pass.')
+    : engine+' warning engine.');
+  if(ranked) {
+    put('candidate-rule','Automatic candidates need at least one prior co-edit and a combined rank of 0.50 or higher. A single co-edit also needs a name match.');
+  }
   $('qualification').dataset.status=report.qualified?'pass':'fail';
-  put('coverage',report.eligible+' of '+report.history+' commits were eligible. '+m.controls+
+  put('coverage','These metrics exclude the manual review list. '+report.eligible+' of '+report.history+' commits were eligible. '+m.controls+
     ' intact controls after warm-up; '+m.trials+' hidden-file trials.');
   const hiddenRate=rate(m.hits,m.trials), precision=rate(m.hits,m.attempts);
   const alarmRate=rate(m.alarms,m.controls), baselineRate=rate(m.baseline_hits,m.trials);
@@ -964,6 +1045,7 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   }
 
   const savedBudget=pc(report.budget);
+  put('simulation-note','Simulates the saved '+engine+' engine only. Does not select a different engine or change the saved verdict.');
   const slider=$('budget-slider');
   slider.value=Math.round(report.budget*100);
   function simulate() {
@@ -988,7 +1070,7 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
       put('budget-result','Simulated abstain: '+fail.join('; ')+'.');
     }else if(!c){
       $('budget-result').dataset.status='fail';
-      put('budget-result','Simulated abstain: no candidate meets the co-edit thresholds.');
+      put('budget-result','Simulated abstain: no candidate meets the warning thresholds.');
     }else{
       $('budget-result').dataset.status='pass';
       put('budget-result','Simulated review: all warning checks pass at this budget.');

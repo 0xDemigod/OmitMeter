@@ -1,4 +1,4 @@
-include LICENSE gitio.py dashboard.html dashboard.js style.css tools/pack.py
+include LICENSE gitio.py conventions.py pairs.py dashboard.html dashboard.js style.css tools/pack.py
 recursive-include docs *.md *.png
 recursive-include tests *.py *.cjs
 include docs/demo.html

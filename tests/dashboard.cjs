@@ -7,11 +7,15 @@ function el(){return {
  setAttribute(k,v){this[k]=v},replaceChildren(...c){this.children=c;this.textContent=''},append(...c){this.children.push(...c)},
  scrollIntoView(){}
 }}
-const fields=Object.fromEntries([...raw.matchAll(/ id="([\w-]+)"/g)].map(m=>[m[1],el()]));
-fields.report.textContent=data;
-fields.filter.value='all';fields.search.value='';
-const doc={getElementById(id){assert(fields[id],'Missing '+id);return fields[id]},createElement(){return el()},createElementNS(){return el()}};
-Function('document',script)(doc);
+function render(payload){
+ const fields=Object.fromEntries([...raw.matchAll(/ id="([\w-]+)"/g)].map(m=>[m[1],el()]));
+ fields.report.textContent=JSON.stringify(payload);
+ fields.filter.value='all';fields.search.value='';
+ const doc={getElementById(id){assert(fields[id],'Missing '+id);return fields[id]},createElement(){return el()},createElementNS(){return el()}};
+ Function('document',script)(doc);
+ return fields;
+}
+const fields=render(report);
 const {metrics:m,trials,candidate:c}=report;
 assert(!fields.review.hidden&&fields.replay.hidden&&fields.summary.hidden);
 fields['tab-policy'].onclick();assert(fields.review.hidden&&fields.replay.hidden&&!fields.summary.hidden);
@@ -52,6 +56,8 @@ if(c){assert.equal(fields['candidate-path'].textContent,c.path);assert.equal(fie
 assert.equal(fields['hits-count'].textContent,m.hits+' correct of '+m.trials+' hidden trials');
 assert.equal(fields['alarm-count'].textContent,m.alarms+' alerts in '+m.controls+' controls');
 assert.equal(fields['gate-tests'].children.length,5);
+assert(fields['engine-label'].textContent.includes(report.engine==='ranked'?'Ranked':'Classic'));
+assert(fields['simulation-note'].textContent.includes('Does not select a different engine'));
 const body=fields['events-body'];
 if(trials.length){
  assert.equal(body.children.length,Math.min(trials.length,15));
@@ -79,11 +85,61 @@ if(trials.length){
  assert.equal(body.children[0].children[0].textContent,'No replay events match the current filters.');
 }
 if(report.demo){
- for(const [v,expected] of [[0,'fail'],[5,'fail'],[6,'pass'],[100,'pass']]){
+ const edge=Math.ceil(m.alarms*100/m.controls);
+ for(const [v,expected] of [[0,'fail'],[edge-1,'fail'],[edge,'pass'],[100,'pass']]){
   fields['budget-slider'].value=v;fields['budget-slider'].oninput();
   assert.equal(fields['budget-result'].dataset.status,expected,fields['budget-result'].textContent);
   assert(fields['budget-count'].textContent.includes(m.alarms+' alerts in '+m.controls+' intact controls'));
   assert.equal(fields.review.dataset.verdict,report.verdict);
  }
 }
-console.log('PASS',report.verdict,trials.length,'replay events; metrics, receipts, evidence, pagination, filters, search');
+// A manual list must survive abstention without changing the saved verdict.
+const legacy={...report,verdict:'abstain',candidate:null,staged:['src/a.py']};
+delete legacy.review_list;
+delete legacy.worktree;
+assert(render(legacy)['review-list'].hidden);
+const empty=render({...legacy,review_list:[]});
+assert.equal(empty['review-paths'].children.length,0);
+assert.equal(empty['review-list-note'].textContent,'No related paths to check.');
+const entries=['<img src=x>', 'docs/b.md', 'tests/a.py'].map((path,i)=>({
+ path,source:'src/a.py',detail:'<strong>test</strong>',score:0.9-i/10,unstaged:i===0
+}));
+const manual=render({...legacy,review_list:entries,worktree:true,partial:legacy.staged});
+assert(!manual['review-list'].hidden && manual.candidate.hidden);
+assert.equal(manual.staged.children[0].children[0].children[1].textContent,'Partially staged');
+assert.equal(manual.review.dataset.verdict,'abstain');
+assert.equal(manual['hits-count'].textContent,fields['hits-count'].textContent);
+const rows=manual['review-paths'].children;
+assert.deepStrictEqual(rows.map(row=>row.children[0].textContent),entries.map(e=>e.path));
+assert.equal(rows[0].children[1].textContent,'Unstaged edits');
+assert.equal(rows[0].children.at(-1).children[1].textContent,entries[0].source);
+assert(rows[0].children.at(-1).children[2].includes(entries[0].detail));
+assert.equal(rows[1].children.length,2);
+const unchecked=render({...legacy,review_list:entries,worktree:false,partial:legacy.staged});
+assert(unchecked['worktree-status'].textContent.includes('not checked'));
+assert.equal(unchecked.staged.children[0].children[0].children.length,1);
+assert.equal(unchecked['review-paths'].children[0].children.length,2);
+if(c){
+ const candidate={...c,detail:'<b>ranking</b>'};
+ const ranked=render({...report,engine:'ranked',candidate});
+ assert(!ranked['candidate-detail'].hidden);
+ assert.equal(ranked['candidate-detail'].textContent,candidate.detail);
+ assert(ranked['candidate-rule'].textContent.includes('0.50'));
+ const classic=render({...report,engine:'classic',candidate});
+ assert(classic['candidate-detail'].hidden);
+ assert(!classic['candidate-rule'].textContent.includes('0.50'));
+ const fallback=render({...report,engine:'classic',selection:'auto',ranked_failures:['alert rate above budget'],candidate});
+ assert.equal(fallback['engine-label'].textContent,'Classic · auto selection');
+ assert.equal(fallback['gate-title'].textContent,'Classic warning policy');
+ assert(fallback['selection-note'].textContent.includes('Ranked did not qualify: alert rate above budget.'));
+ assert(fallback['simulation-note'].textContent.includes('saved Classic'));
+ fallback['budget-slider'].value=100;
+ fallback['budget-slider'].oninput();
+ assert.equal(fallback['engine-label'].textContent,'Classic · auto selection');
+ const duplicate={...report,candidate,verdict:'review',worktree:true};
+ const row={...entries[0],path:c.path};
+ assert(render({...duplicate,review_list:[{...row,unstaged:false}]})['review-list'].hidden);
+ assert(!render({...duplicate,review_list:[row]})['review-list'].hidden);
+ assert(!render({...duplicate,verdict:'abstain',review_list:[{...row,unstaged:false}]})['review-list'].hidden);
+}
+console.log('PASS',report.verdict,trials.length,'replay events; metrics, receipts, evidence, pagination, filters, search, manual review');

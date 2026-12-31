@@ -2,18 +2,21 @@
 
 [![Tests on main](https://github.com/0xDemigod/OmitMeter/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/0xDemigod/OmitMeter/actions/workflows/test.yml?query=branch%3Amain)
 
-A local Git check for files that usually ship together.
+A read-only Git check for the other half of a change.
 
 ```console
-$ python3 omitmeter.py --demo
-OMITMETER / SYNTHETIC DEMO · REVIEW
-Check 'tests/test_ledger.py' alongside 'src/ledger.py'
-Co-edits: 13/15 (86.7%), lift 8.00x
+$ git add src/ledger.py
+$ omitmeter --worktree
+...
+  [unstaged change] 'tests/test_ledger.py' via 'src/ledger.py': matching source and test names
 ```
+
+The test is sitting on disk. It isn't in the commit. OmitMeter points it out
+without staging it or listing every unrelated edit. [Try it in a disposable repo](docs/try-it.md).
 
 [![Synthetic ledger history: 13 paired edits and two exceptions](docs/preview.png)](https://0xdemigod.github.io/OmitMeter/)
 
-The two gaps matter. In commits `3406893` and `88f3dac`, the ledger changed without its test. This might be the third time. OmitMeter shows the history and leaves the index alone.
+In the synthetic demo, the ledger and its test changed together 13 out of 15 times. In commits `3406893` and `88f3dac`, the ledger changed without its test. This might be the third time. OmitMeter shows the history and leaves the index alone.
 
 [Live demo](https://0xdemigod.github.io/OmitMeter/) · [Offline demo](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/docs/demo.html) · [Replay data](docs/validation.md#four-public-repository-sanity-checks) · [MIT](LICENSE)
 
@@ -31,33 +34,55 @@ For the interactive version, open `docs/demo.html` in your browser. If you skipp
 
 ## Field notes
 
-OmitMeter replayed 500 commits each from four Python projects, hiding one file per eligible multi-file trial. Only Requests cleared the default thresholds. Out of 181 trials, OmitMeter made 26 guesses and got 20 right. Fifteen hits were the changelog or a CI config.
+History is a weak signal for rare mistakes. Treat the results as review prompts,
+not a reason to block merges. In one [Django change](https://github.com/django/django/commit/70902908c728264f65df40f0aec8474cd7d672c8)
+the actual implementation was [added in the next commit](https://github.com/django/django/commit/244a5d0006cc831e35e87d2586bb3b6e9ec5926f).
+The new ranking flagged that path, but it still misses many others.
 
-Click shows the downside. The tool suggested `CHANGES.rst` on 72 commits where nothing had been hidden. That much noise shuts off warnings for the whole repo.
-
-[All four snapshots and reproduction commands](docs/validation.md#four-public-repository-sanity-checks). These are deliberate omissions, not reported bugs.
+[Check the history experiment](docs/validation.md#four-public-repository-sanity-checks).
+Local edits can’t be reconstructed from past commits. Use `--worktree` to check them directly.
 
 ## Check a staged diff
 
 Stage the changes you intend to commit, then run from the OmitMeter folder:
 
 ```sh
-python3 omitmeter.py /path/to/your/repo
+python3 omitmeter.py /path/to/your/repo --worktree
 python3 omitmeter.py /path/to/your/repo --html report.html
 ```
 
-OmitMeter reviews changes already staged in Git. It suggests at most one unstaged, tracked path:
+OmitMeter reviews changes already staged in Git. It issues at most one automatic warning about a tracked path:
 
 - **REVIEW:** inspect the candidate and supporting history.
 - **ABSTAIN:** insufficient evidence, oversized patch or failed historical gate. This does not certify completeness.
 - **EMPTY:** no staged files.
 
-The tool reads path history and commit IDs, not source contents. It does not modify the index, commits or source files, and needs no network or third-party runtime packages. HTML and JSON reports contain private paths and commit IDs; review before sharing.
+For manual review, `--list` shows up to three related paths even when the automatic
+policy abstains. The JSON and HTML reports include that list by default. These
+suggestions do not affect the exit code. Scores order the list; they are not probabilities.
+
+`--worktree` prioritizes related tracked files with unstaged changes, including
+deletions, and reports partially staged paths separately. Add `--include-new` for
+new files with matching names. This is not a full inventory: generic names,
+ambiguous matches and files outside the top three can be missed. Use `git status`
+to see everything. Review suggestions require 1–12 staged paths.
+
+The default mode reads only path metadata and commit IDs. With `--worktree`, Git
+can compare file contents locally; Python receives names only. Repositories
+with local clean/process filters are rejected in this mode. Repository ignore
+rules apply to new files. System and global Git configuration are disabled, so
+global excludes and filter settings can differ from your shell.
+
+OmitMeter runs locally. It does not modify the index, commits or source files, and needs no network or third-party runtime packages. HTML and JSON reports contain private paths and commit IDs; review before sharing.
 
 ### CLI options
 
 | Option | Meaning |
 |---|---|
+| `--worktree` | Show related unstaged changes and partially staged paths |
+| `--worktree --include-new` | Also consider new, non-ignored matching files |
+| `--list` | Print the manual shortlist, including unmodified paths |
+| `--ranked` / `--classic` | Pin one automatic warning engine |
 | `--demo` | Use built-in synthetic history |
 | `--limit 1000` | First-parent window, 1–5,000 commits (default 500) |
 | `--budget 0.05` | Maximum intact-control alert rate, 0–1 (default 0.10) |
@@ -86,7 +111,19 @@ Both experiments are scored on the same chronological history. A candidate may p
 | Correct / all hidden-file guesses | ≥ 60% |
 | Intact alerts / intact controls | ≤ alert budget |
 
-Each candidate must also meet support ≥ 4, confidence ≥ 65%, and lift ≥ 1.2. For staged path A and potential companion B:
+The CLI tries **ranked** first. Small, recent co-edits count more than old,
+wide changes. Files that change with many unrelated paths count less. Another
+staged file can reinforce a match, as can an unambiguous naming convention.
+The automatic candidate needs rank ≥ 0.50 and at least two co-edits, or one
+co-edit plus a matching name. Names alone only enter the manual list.
+
+If ranked fails the checks and **classic** passes, the CLI uses classic instead.
+It never combines automatic warnings. No fallback is triggered just because a
+particular guess is absent. Pin an engine for comparisons across history.
+For Python callers, `review()` follows the CLI; `analyze()` keeps its classic
+default for compatibility.
+
+Classic requires support ≥ 4, confidence ≥ 65%, and lift ≥ 1.2. For staged path A and potential companion B:
 
 - **Support:** number of eligible commits changing both A and B.
 - **Confidence:** support / commits changing A.
@@ -96,14 +133,14 @@ Evidence includes up to five supporting commits and three counterexamples. These
 
 ### Reproduce the synthetic demo
 
-On the built-in fixture, OmitMeter recovers **71/89 hidden paths**, compared with **2/89** for the frequency baseline. There are **6/100 intact alerts**. This is a regression fixture, not a real-world benchmark.
+On the built-in fixture, OmitMeter recovers **84/89 hidden paths**, compared with **2/89** for the frequency baseline. There are **8/100 intact alerts**. This is a regression fixture, not a real-world benchmark.
 
 ```sh
 python3 omitmeter.py --demo --check                 # REVIEW, exit 1
 python3 omitmeter.py --demo --budget 0.05 --check   # ABSTAIN, exit 0
 ```
 
-Same history, different alert budget. The second run abstains because 6% exceeds 5%.
+Same history, different alert budget. The second run abstains because 8% exceeds 5% and classic also exceeds 5%.
 
 ## What the numbers miss
 
@@ -121,7 +158,7 @@ If maintainers have confirmed real omissions, record the original commit's exact
 The example IDs and labels are from the synthetic demo. An empty list means a human confirmed that the commit was complete; leave unknowns unlabeled.
 
 ```sh
-python3 omitmeter.py --demo --cases labels.json --json
+python3 omitmeter.py --demo --ranked --cases labels.json --json
 # For real labels, remove --demo and pass your repository path.
 ```
 

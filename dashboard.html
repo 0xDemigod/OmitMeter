@@ -23,7 +23,8 @@
         <aside class="file-sidebar" aria-label="Changed files">
           <h2 id="staged-label">Staged files</h2>
           <ul id="staged" class="path-list"></ul>
-          <h2>Review candidate</h2>
+          <h2>Automatic warning</h2>
+          <p id="engine-label"></p>
           <button id="candidate-item" class="file-row candidate" type="button" aria-pressed="false" hidden><span id="candidate-item-path"></span><small id="candidate-item-status"></small></button>
           <p id="no-candidate" class="empty-note" hidden>No candidate</p>
         </aside>
@@ -34,14 +35,23 @@
           </header>
           <div id="selected-file" class="selected-file" hidden>
             <h2 id="selected-path"></h2>
-            <p>One suggestion per diff. Select the highlighted pair to see the evidence.</p>
-            <button type="button" id="back-candidate">View review candidate</button>
+            <p>The warning policy considers one candidate per diff.</p>
+            <button type="button" id="back-candidate">View warning evidence</button>
           </div>
+          <section class="review-list" id="review-list" aria-labelledby="review-list-title" hidden>
+            <div class="section-head">
+              <h2 id="review-list-title">Review list</h2>
+              <span id="worktree-status"></span>
+            </div>
+            <p id="review-list-note"></p>
+            <ol id="review-paths"></ol>
+          </section>
           <div id="candidate" class="candidate-grid" hidden>
             <div class="candidate-main">
-              <p id="candidate-label" class="eyebrow" hidden></p>
+              <p id="candidate-label" class="eyebrow"></p>
               <h2 id="candidate-path" class="path"></h2>
               <p id="candidate-note"></p>
+              <p id="candidate-detail" hidden></p>
               <p class="source-line">Staged path: <code id="source"></code></p>
             </div>
             <dl class="candidate-stats">
@@ -73,8 +83,9 @@
       </div>
     </section>
     <section id="summary" class="pane summary-panel" role="tabpanel" aria-labelledby="tab-policy" hidden>
-      <div class="section-head"><h2 id="summary-title">Validation policy</h2><span id="qualification" class="pill"></span></div>
+      <div class="section-head"><h2 id="summary-title">Automatic warning policy</h2><span id="qualification" class="pill"></span></div>
       <p id="coverage"></p>
+      <p id="selection-note"></p>
       <div class="metrics-grid">
         <div class="metric"><span>Hidden-file hit rate</span><strong id="hits"></strong><small id="hits-count"></small></div>
         <div class="metric"><span>Hidden-file precision</span><strong id="precision"></strong><small id="precision-count"></small></div>
@@ -90,14 +101,14 @@
           <p id="comparison-note"></p>
         </div>
         <div class="gate">
-          <h3>Warning policy</h3>
+          <h3 id="gate-title">Warning policy</h3>
           <p id="gate"></p>
           <ul id="gate-tests" class="gate-tests"></ul>
-          <p class="small">Each candidate must also have ≥4 shared commits, ≥65% co-edit frequency, and lift ≥1.2×.</p>
+          <p id="candidate-rule" class="small">Each candidate must also have ≥4 shared commits, ≥65% co-edit frequency, and lift ≥1.2×.</p>
         </div>
       </div>
       <div id="budget-simulator" class="budget-simulator">
-        <div><h3>Alert budget simulator</h3><p>Does not change the saved verdict.</p></div>
+        <div><h3>Alert budget simulator</h3><p id="simulation-note">Does not change the saved verdict.</p></div>
         <div class="budget-control">
           <label for="budget-slider">Simulated budget <output id="budget-value"></output></label>
           <input id="budget-slider" type="range" min="0" max="100" step="1" value="10">
@@ -116,7 +127,7 @@
     </section>
     <section id="replay" class="pane replay-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>
       <div class="section-head"><h2 id="replay-title">Commit replay</h2><span id="trial-count"></span></div>
-      <p class="history-note">Oldest first · intact and hidden-file trials</p>
+      <p class="history-note">Automatic warning candidates · oldest first · intact and hidden-file trials</p>
       <div class="toolbar">
         <label for="filter">Outcome
           <select id="filter"><option value="all">All replay events</option><option value="hit">Correct recovery</option><option value="miss">Wrong suggestion</option><option value="abstain">Hidden trial: no suggestion</option><option value="alarm">Intact alert</option><option value="quiet">Intact: no suggestion</option><option value="control">Control only (single file)</option></select>

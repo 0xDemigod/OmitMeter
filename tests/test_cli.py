@@ -49,7 +49,7 @@ class CommandLine(unittest.TestCase):
         self.assertNotIn(hostile, om.dashboard(om.analyze([], [hostile])))
 
     def test_labels_do_not_change_predictions(self):
-        before = om.analyze(*om.sample_history())
+        before = om.analyze(*om.sample_history(), ranked=True)
         hit, wrong = [t for t in before["trials"] if t["alarm"]][:2]
         labels = [{"id":hit["id"], "missing":[hit["alarm"]]}, {"id":wrong["id"], "missing":[]}]
         with tempfile.TemporaryDirectory() as tmp:

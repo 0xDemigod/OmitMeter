@@ -14,7 +14,7 @@ python3 -m unittest discover -s tests -v
 Use Python 3.9+ and Git 2.35+. The runtime has no third-party dependencies. For changes to the report, regenerate the synthetic example and run the dashboard checks with Node 18+:
 
 ```sh
-python3 -c "import omitmeter as m; from pathlib import Path; Path('docs/demo.html').write_text(m.dashboard(m.analyze(*m.sample_history(), demo=True)), encoding='utf-8')"
+python3 -c "import omitmeter as m; from pathlib import Path; Path('docs/demo.html').write_text(m.dashboard(m.review(*m.sample_history(), demo=True)), encoding='utf-8')"
 node tests/dashboard.cjs docs/demo.html
 ```
 
