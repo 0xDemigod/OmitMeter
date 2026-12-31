@@ -11,11 +11,11 @@ Check 'tests/test_ledger.py' alongside 'src/ledger.py'
 Co-edits: 13/15 (86.7%), lift 8.00x
 ```
 
-![Synthetic ledger history: 13 paired edits and two exceptions](docs/preview.png)
+[![Synthetic ledger history: 13 paired edits and two exceptions](docs/preview.png)](https://0xdemigod.github.io/OmitMeter/)
 
 The two gaps matter. In commits `3406893` and `88f3dac`, the ledger changed without its test. This might be the third time. OmitMeter shows the history and leaves the index alone.
 
-[Offline demo](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/docs/demo.html) · [Replay data](docs/validation.md#four-public-repository-sanity-checks) · [MIT](LICENSE)
+[Live demo](https://0xdemigod.github.io/OmitMeter/) · [Offline demo](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/docs/demo.html) · [Replay data](docs/validation.md#four-public-repository-sanity-checks) · [MIT](LICENSE)
 
 ## Run it
 
