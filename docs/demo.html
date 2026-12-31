@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>OmitMeter · Git omission review</title>
+  <style>
+/* OmitMeter workbench — intentionally uses the browser's native type and controls. */
+:root {
+  color-scheme: dark;
+  --canvas:#111216;
+  --side:#18191d;
+  --raised:#1e2025;
+  --input:#101115;
+  --hover:#27282d;
+  --selected:#30282d;
+  --line:#34343d;
+  --line-soft:#26262e;
+  --text:#f1f0f3;
+  --muted:#b0aeb9;
+  --quiet:#9795a3;
+  --git:#ef535f;
+  --git-hot:#ff8189;
+  --git-soft:#362127;
+  --green:#77cca5;
+  --green-soft:#233b32;
+  --blue:#a2b9cb;
+  --target:#ef535f;
+  --sans:"IBM Plex Sans","Inter","Aptos",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono","IBM Plex Mono","Cascadia Code","Fira Code","SFMono-Regular",ui-monospace,Menlo,Consolas,"Liberation Mono",monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{min-width:0;background:var(--canvas)}
+body{
+  min-height:100vh; min-width:0; margin:0;
+  display:flex; flex-direction:column;
+  background:var(--canvas); color:var(--text);
+  font:13px/1.5 var(--sans);
+}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--git);outline-offset:2px}
+::selection{background:var(--git);color:#161318}
+button,input,select{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button:disabled,select:disabled{opacity:.42;cursor:default}
+button,a,input,select{border-radius:4px}
+button{
+  background:var(--raised);border:1px solid var(--line);padding:6px 11px;
+  color:var(--text);font-size:12px;font-weight:550;white-space:nowrap;
+}
+button:hover:not(:disabled){background:var(--hover);border-color:#53535e}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+input[type="search"],input[type="text"],select{
+  background:var(--input);border:1px solid var(--line);padding:7px 10px;
+  font-size:12px;min-width:0;max-width:100%;
+}
+input::placeholder{color:var(--quiet)}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3,h4{font-weight:620;letter-spacing:-.02em;line-height:1.35}
+h1{font-size:20px}h2{font-size:17px}h3{font-size:14px}h4{font-size:12px}
+p{color:var(--muted)}
+code,pre,kbd,samp{font-family:var(--mono)}
+code,samp{overflow-wrap:anywhere;white-space:pre-wrap}
+small,.small{font-size:11px;color:var(--muted)}
+.eyebrow,.label{font-size:11px;font-weight:620;color:var(--quiet);letter-spacing:.015em}
+.path,.path-list,.hash-list{font-family:var(--mono);overflow-wrap:anywhere}
+.path-list{margin:0;padding:0;list-style:none}
+dl,dd{margin:0}
+dt{color:var(--muted);font-size:11px}
+
+/* Window chrome */
+.masthead{
+  height:52px;flex-shrink:0;display:flex;align-items:center;gap:22px;
+  padding:0 20px;background:#18191d;border-bottom:1px solid #35343c;
+}
+.brand{
+  display:flex;align-items:center;gap:10px;flex:none;
+  font-size:16px;font-weight:670;letter-spacing:-.035em;line-height:1;
+}
+.brand-mark{
+  background:var(--git);
+  width:29px;height:29px;display:inline-block;flex:none;
+  position:relative;border-radius:6px;
+}
+.brand-mark::before{
+  content:"";position:absolute;inset:5px;
+  background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='%23191b1d' stroke-linecap='round' stroke-width='1.8' d='M4 4v12M16 4v12M4 10h6l6-6'/%3E%3Ccircle cx='4' cy='4' r='2.1' fill='%23191b1d'/%3E%3Ccircle cx='4' cy='16' r='2.1' fill='%23191b1d'/%3E%3Ccircle cx='16' cy='4' r='2.1' fill='%23191b1d'/%3E%3Ccircle cx='16' cy='16' r='2.1' fill='%23191b1d'/%3E%3C/svg%3E");
+}
+.tabs{display:flex;align-self:stretch;align-items:stretch;gap:2px;min-width:0}
+.tabs button,.tabs a{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:12px;font-weight:600;white-space:nowrap;
+  min-width:92px;padding:0 13px;
+  border:0;border-bottom:2px solid transparent;border-radius:0;
+  background:transparent;color:var(--muted);
+}
+.tabs button::before,.tabs a::before{
+  content:"";width:16px;height:16px;flex:none;background:currentColor;opacity:.84;
+  -webkit-mask:var(--icon) center / contain no-repeat;mask:var(--icon) center / contain no-repeat;
+}
+#tab-review{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M5 2h7l4 4v12H5zM12 2v4h4M8 10h5M8 13h3'/%3E%3C/svg%3E")}
+#tab-replay{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' d='M5 5v10M5 10c6 0 8-2 8-5'/%3E%3Cg fill='black'%3E%3Ccircle cx='5' cy='5' r='2.4'/%3E%3Ccircle cx='5' cy='15' r='2.4'/%3E%3Ccircle cx='13' cy='5' r='2.4'/%3E%3C/g%3E%3C/svg%3E")}
+#tab-policy{--icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='m10 2 6 3v5c0 3-2.5 5.5-6 8-3.5-2.5-6-5-6-8V5zM7 10l2 2 4-4'/%3E%3C/svg%3E")}
+.tabs button:hover:not(:disabled),.tabs a:hover{background:#27272f;color:var(--text);text-decoration:none}
+.tabs [aria-selected="true"],.tabs [aria-current="page"]{
+  color:var(--text);border-bottom-color:var(--git);background:#25232a;
+}
+.tabs [aria-selected="true"]::before{color:var(--git)}
+.edition{
+  margin-left:auto;display:flex;align-items:center;gap:12px;
+  color:var(--quiet);font-size:11px;text-align:right;white-space:nowrap;
+}
+#mode{color:var(--muted)}
+.offline{border-left:1px solid var(--line);padding-left:12px}
+.offline::before{
+  content:"";display:inline-block;background:var(--green);
+  width:6px;height:6px;border-radius:50%;margin:0 6px 1px 0;
+}
+footer{
+  display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:7px 17px;background:#18191d;border-top:1px solid var(--line);
+  font-size:11px;color:var(--muted);min-height:31px;
+}
+
+/* Working area */
+main{
+  min-width:0;flex:1;display:flex;flex-direction:column;
+}
+.pane{min-width:0;flex:1}
+.review-layout{
+  min-height:calc(100vh - 83px);
+  display:grid;grid-template-columns:276px minmax(0,1fr);
+}
+.file-sidebar{
+  min-width:0;
+  background:var(--side);border-right:1px solid var(--line);
+}
+.file-sidebar h2,.file-sidebar h3,.file-sidebar h4,.file-sidebar header{
+  padding:14px 14px 8px;line-height:1.3;
+  color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.025em;
+}
+.file-sidebar header h2,.file-sidebar header h3{padding:0}
+.file-sidebar .path-list,#staged{list-style:none;margin:0;padding:0 0 8px}
+.file-sidebar .path-list li,#staged li{
+  position:relative;display:flex;gap:8px;align-items:flex-start;
+  padding:8px 12px 8px 16px;line-height:1.35;
+  border-bottom:1px solid var(--line-soft);font:11px/1.45 var(--mono);
+  color:var(--text);overflow-wrap:anywhere;
+}
+.file-sidebar .path-list li::before,#staged li::before{
+  content:"";width:13px;height:15px;flex:none;background:var(--green);
+  mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath fill='none' stroke='black' stroke-width='1.1' d='M2 1h6l4 4v10H2zM8 1v4h4M4.6 9h4.8M7 6.6v4.8'/%3E%3C/svg%3E");
+}
+#candidate-item{
+  display:block;width:100%;text-align:left;
+  background:#2d2932;color:var(--text);
+  padding:10px 12px 11px 15px;border:0;border-radius:0;
+  border-left:3px solid var(--git);white-space:normal;
+}
+#candidate-item:hover{background:#353039;border-color:var(--git)}
+#candidate-item-path{font:600 11px/1.45 var(--mono);display:block;overflow-wrap:anywhere}
+#candidate-item-status{display:block;color:var(--git-hot);font:11px/1.5 var(--sans);margin-top:5px}
+#review[data-verdict="abstain"] #candidate-item{border-color:var(--quiet)}
+#review[data-verdict="abstain"] #candidate-item-status{color:var(--muted)}
+.review-main{
+  min-width:0;
+  padding:23px clamp(18px,3vw,38px) 25px;
+}
+.review-header{
+  display:flex;align-items:center;flex-wrap:wrap;gap:7px 12px;
+  padding:0 0 17px;border-bottom:1px solid var(--line);
+  margin:0 0 17px;
+}
+#verdict{font-size:17px;font-weight:650;letter-spacing:-.02em}
+#reason{flex-basis:100%;font-size:13px;color:var(--muted);line-height:1.5;max-width:95ch}
+.pill,#verdict-badge{
+  display:inline-flex;align-items:center;gap:5px;
+  background:#28272f;border:1px solid #4c4652;border-radius:4px;
+  padding:3px 7px;font:600 10px/1.35 var(--sans);color:var(--muted);
+  white-space:nowrap;
+}
+.pill::before,#verdict-badge::before{
+  content:"";display:block;width:6px;height:6px;border-radius:50%;background:currentColor;
+}
+#review[data-verdict="review"] #verdict-badge{
+  color:var(--git-hot);background:var(--git-soft);border-color:#7b3846;
+}
+.pill[data-status="pass"]{color:var(--green);background:var(--green-soft);border-color:#3a6050}
+.pill[data-status="fail"]{color:var(--git-hot);background:var(--git-soft);border-color:#7b3846}
+#candidate{min-width:0}
+#candidate-label{font-size:11px;color:var(--muted);margin:0 0 6px}
+#candidate-path{font:600 clamp(16px,2vw,21px)/1.35 var(--mono);overflow-wrap:anywhere;color:var(--text)}
+.source-line,#candidate .candidate-main p:not(.eyebrow){color:var(--muted);font-size:12px;line-height:1.5;margin:7px 0}
+#source{color:var(--blue);overflow-wrap:anywhere;font-family:var(--mono)}
+#candidate-note,.caution{color:var(--quiet);font-size:11px;line-height:1.5}
+.candidate-stats{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:700px;
+  border-block:1px solid var(--line);padding:12px 0;margin:18px 0;
+}
+.candidate-stats>div{min-width:0;padding:0 17px}
+.candidate-stats>div:first-child{padding-left:0}
+.candidate-stats>div+div{border-left:1px solid var(--line)}
+.candidate-stats dt{color:var(--muted);font-size:11px;line-height:1.35}
+.candidate-stats dd{font:650 20px/1.2 var(--sans);letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin:5px 0 0}
+#confidence{color:var(--git-hot)}
+
+/* Real history on a two-lane strip. No chart library. */
+.history-panel{
+  margin:22px 0 16px;
+  min-width:0;
+}
+.history-panel h3{font-size:13px;margin:0 0 9px}
+.history-panel p{font-size:12px;margin:7px 0;max-width:90ch}
+.timeline-scroll{
+  overflow-x:auto;max-width:100%;min-width:0;
+  background:var(--input);border:1px solid var(--line);border-radius:5px;
+  scrollbar-color:#565e67 var(--input);scrollbar-width:thin;
+}
+#timeline{
+  display:flex;align-items:stretch;min-width:max-content;gap:0;
+  padding:10px 12px;
+}
+.timeline-labels{
+  display:flex;flex-direction:column;justify-content:space-around;
+  flex:0 0 126px;width:126px;
+  height:68px;min-width:0;
+  position:sticky;left:0;z-index:2;
+  background:var(--input);border-right:1px solid var(--line-soft);
+  padding:0 12px 0 4px;font:600 10px/1.3 var(--mono);
+}
+.timeline-labels>*{
+  display:flex;align-items:center;gap:6px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.timeline-labels>*::before{
+  content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;
+}
+.timeline-labels>*:first-child{color:var(--blue)}
+.timeline-labels>*:nth-child(2){color:var(--target)}
+.timeline-node{
+  flex:0 0 48px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  padding:0;border:1px solid transparent;border-radius:3px;background:transparent;
+  min-width:48px;color:var(--quiet);font:10px/1.2 var(--mono);
+}
+.timeline-node svg{display:block;width:48px;height:68px;overflow:visible}
+.timeline-node[data-together="true"]{color:var(--text)}
+.timeline-node[aria-pressed="true"],.timeline-node.selected{
+  color:var(--git-hot);background:#372127;border-color:#8c4050;
+}
+.timeline-node:hover:not(:disabled){background:var(--hover);border-color:var(--line)}
+.timeline-node[aria-pressed="true"]:hover{background:#372127;border-color:#8c4050}
+.timeline-node span,.timeline-node code{font:10px/1.2 var(--mono);padding:4px 0 3px}
+.timeline-node .source{color:var(--blue)}
+.timeline-node .target{color:var(--target)}
+.timeline-node .empty{color:var(--quiet)}
+.commit-inspector{
+  background:#16171c;border:1px solid var(--line);border-radius:4px;
+  overflow:hidden;min-width:0;margin:0 0 18px;
+}
+#commit-heading{font:600 13px/1.35 var(--mono);color:var(--text);padding:12px 14px 0;overflow-wrap:anywhere}
+#commit-note{font-size:12px;color:var(--muted);padding:7px 14px 11px}
+#commit-files{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+#commit-files li{
+  display:flex;align-items:flex-start;gap:8px;padding:7px 14px;
+  font:11px/1.5 var(--mono);overflow-wrap:anywhere;
+  border-bottom:1px solid var(--line-soft);
+}
+#commit-files li:last-child{border-bottom:0}
+#commit-files li::before{
+  content:"";width:8px;height:8px;background:var(--quiet);border-radius:2px;margin-top:4px;flex:none;
+}
+#commit-files li.source::before,#commit-files li[data-role="source"]::before{background:var(--blue)}
+#commit-files li.target::before,#commit-files li[data-role="target"]::before{background:var(--target)}
+.candidate-evidence{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 17px;
+  margin:15px 0;padding-top:13px;border-top:1px solid var(--line);
+}
+.candidate-evidence>div{min-width:0}
+.hash-list,#evidence,#counterexamples{
+  display:flex;flex-wrap:wrap;gap:5px;font:11px/1.4 var(--mono);color:var(--quiet);
+}
+.hash-list code,#evidence code,#counterexamples code{
+  padding:3px 6px;border:1px solid var(--line);background:#202128;border-radius:3px;
+  font:10px/1.35 var(--mono);color:var(--muted);
+}
+#evidence code{color:var(--git-hot);border-color:#63343e;background:#2b1d24}
+
+/* Replay and policy are sibling tabs, not separate marketing cards. */
+#replay,#summary{
+  padding:23px clamp(16px,3vw,36px);
+  max-width:1420px;width:100%;align-self:center;
+}
+.section-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin:0 0 8px;
+}
+#replay h2,#summary h2{font-size:19px}
+#replay>p,#coverage{margin:7px 0 16px;max-width:90ch;font-size:12px}
+#trial-count{color:var(--muted);font:11px var(--mono)}
+.toolbar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  flex-wrap:wrap;margin:15px 0 12px;
+}
+.toolbar label{display:flex;align-items:center;gap:8px;min-width:0;font:500 11px var(--sans);color:var(--muted)}
+#search{width:260px;max-width:100%}
+.table-scroll{
+  overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:5px;
+  scrollbar-color:#565e67 var(--input);scrollbar-width:thin;
+}
+table{width:100%;min-width:760px;background:#14151a;border-collapse:collapse;font-size:12px;text-align:left}
+thead{background:#1d1e24;color:var(--muted)}
+th,td{padding:9px 11px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+th{font-size:11px;font-weight:600;white-space:nowrap}
+tbody tr:hover{background:#23242b}
+tr:last-child td{border-bottom:0}
+td.commit{color:var(--blue);font:11px var(--mono)}
+td.path{font:11px/1.45 var(--mono);min-width:145px;max-width:310px;overflow-wrap:anywhere}
+td.outcome{font-size:11px;color:var(--muted);white-space:nowrap}
+td.outcome::before{
+  content:"";width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;margin:0 6px 1px 0;
+}
+td.outcome[data-status="hit"],td.outcome[data-status="quiet"]{color:var(--green)}
+td.outcome[data-status="alarm"],td.outcome[data-status="miss"]{color:var(--git-hot)}
+td.outcome[data-status="abstain"]::before,td.outcome[data-status="control"]::before{background:transparent;border:1px solid currentColor}
+.inspect{font-size:11px;padding:5px 8px}
+.pagination{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin:12px 0 17px}
+#range{font:11px var(--mono);color:var(--muted)}
+#detail{
+  padding:15px 17px;background:#191a20;border:1px solid var(--line);border-radius:5px;min-width:0;
+}
+#detail-title{font:650 14px/1.4 var(--mono)}
+#detail-note{margin:6px 0 13px;font-size:12px}
+.detail-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,1.1fr);
+  gap:20px;padding-top:12px;border-top:1px solid var(--line);
+}
+.detail-grid>div,.trial-results{min-width:0}
+.detail-grid h4{margin:0 0 6px;color:var(--muted)}
+.detail-grid .path-list li{font:11px/1.4 var(--mono);padding:6px 0;border-bottom:1px solid var(--line-soft)}
+.trial-results{padding-left:14px;border-left:1px solid var(--line)}
+.trial-results dd{font:11px/1.5 var(--mono);margin:4px 0 9px;overflow-wrap:anywhere}
+
+.metrics-grid{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:19px 0 24px;
+  border-block:1px solid var(--line);
+}
+.metrics-grid>.metric{padding:14px 17px;min-width:0}
+.metrics-grid>.metric:first-child{padding-left:0}
+.metrics-grid>.metric+.metric{border-left:1px solid var(--line)}
+.metric>span{display:block;color:var(--muted);font-size:11px;line-height:1.4}
+.metric>strong{
+  display:block;font:650 clamp(25px,3vw,34px)/1.15 var(--sans);
+  letter-spacing:-.045em;font-variant-numeric:tabular-nums;margin:6px 0;
+}
+.metric>small{font-size:11px;line-height:1.4}
+#hits,#precision{color:var(--green)}
+#alarm-rate{color:var(--git-hot)}
+.validation-grid{
+  display:grid;grid-template-columns:1fr 1fr;gap:24px;
+  align-items:start;
+}
+.validation-grid h3{font-size:14px;margin:0 0 9px}
+.comparison,.gate{min-width:0}
+.comparison>p,.gate>p{font-size:12px;margin:0 0 9px}
+.bar-row{
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:5px;align-items:baseline;
+  font-size:11px;color:var(--muted);margin:14px 0;
+}
+.bar-row b{font:650 12px var(--mono);color:var(--text)}
+.bar-track{
+  grid-column:1/-1;background:#2d2e36;overflow:hidden;height:10px;border-radius:2px;
+}
+.bar{height:100%;min-width:0;background:var(--git);}
+#baseline-bar{background:#8294a0}
+#comparison-note{font-size:11px;color:var(--quiet)}
+#gate{
+  color:var(--green);background:var(--green-soft);border-left:3px solid var(--green);
+  padding:8px 11px;font-size:12px;
+}
+#summary:has(#qualification[data-status="fail"]) #gate{
+  color:var(--git-hot);background:var(--git-soft);border-color:var(--git);
+}
+.gate-tests{margin:9px 0 13px;list-style:none;padding:0}
+.gate-tests li{
+  padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:12px;color:var(--muted);
+}
+.gate-tests li[data-status="pass"]{color:var(--green)}
+.gate-tests li[data-status="fail"]{color:var(--git-hot)}
+.budget-simulator{
+  margin:24px 0;display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1fr);
+  gap:18px;padding:14px;border:1px solid var(--line);border-radius:4px;background:var(--input)
+}
+.budget-simulator p,.budget-control label{font-size:12px;color:var(--muted);margin:6px 0 0}
+.budget-control{min-width:0;display:grid;gap:6px}
+.budget-control label{display:flex;justify-content:space-between;gap:10px}
+#budget-value{font:600 12px var(--mono);color:var(--text)}
+#budget-slider{width:100%;margin:0;accent-color:var(--git);height:22px;cursor:pointer}
+#budget-result[data-status="pass"]{color:var(--green)}
+#budget-result[data-status="fail"]{color:var(--git-hot)}
+#budget-count{font:11px/1.4 var(--mono);color:var(--quiet)}
+details{border-top:1px solid var(--line);padding:12px 0;color:var(--muted)}
+summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--text)}
+details p{font-size:12px;color:var(--muted);max-width:95ch;margin:9px 0}
+main>.method{padding:13px clamp(15px,3vw,36px)}
+
+@media(max-width:900px){
+  .masthead{gap:15px;padding-inline:14px}
+  .tabs button,.tabs a{min-width:75px;padding-inline:9px}
+  .offline{display:none}
+  .review-layout{grid-template-columns:216px minmax(0,1fr)}
+  .review-main{padding:18px}
+  .candidate-stats>div{padding-inline:10px}
+}
+@media(max-width:650px){
+  .masthead{height:auto;min-height:85px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:11px 12px 0}
+  .edition{grid-column:2;grid-row:1}
+  .tabs{grid-column:1/-1;grid-row:2;height:37px;align-self:end}
+  .tabs button,.tabs a{flex:1;min-width:0;padding-inline:6px}
+  .review-layout{display:block;min-height:0}
+  .file-sidebar{border-right:0;border-bottom:1px solid var(--line);padding-bottom:7px}
+  .file-sidebar h2,.file-sidebar h3,.file-sidebar header{padding:11px 12px 5px}
+  #candidate-item{padding:8px 12px}
+  .review-main,#replay,#summary{padding:16px 13px 22px}
+  .candidate-stats dd{font-size:18px}
+  .candidate-stats dt{font-size:10px}
+  .candidate-evidence{display:flex;flex-direction:column;gap:6px}
+  .toolbar label{flex-wrap:wrap;width:100%}
+  #search,#filter{width:100%;max-width:100%}
+  .detail-grid,.validation-grid,.budget-simulator{grid-template-columns:1fr}
+  .trial-results{padding:12px 0 0;border-left:0;border-top:1px solid var(--line)}
+  .metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metrics-grid>.metric{padding:12px}
+  .metrics-grid>.metric:nth-child(3){border-left:0}
+  .metrics-grid>.metric:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .metrics-grid>.metric:first-child{padding-left:12px}
+  .metric>strong{font-size:26px}
+  .timeline-labels{width:102px;flex-basis:102px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+/* Actual file rows and graph columns share their hit targets with the UI. */
+.file-sidebar #staged li{display:block;padding:0;border-bottom:0}
+.file-sidebar #staged li::before{display:none}
+.file-sidebar #staged li:not(:has(button)){padding:8px 14px;color:var(--quiet);font-family:var(--sans)}
+.file-row{
+  position:relative;
+  width:100%;
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  padding:10px 12px 10px 13px;
+  border:0;border-left:3px solid transparent;border-radius:0;
+  background:transparent;
+  color:var(--text);font:11px/1.45 var(--mono);
+  white-space:normal;text-align:left;overflow-wrap:anywhere;word-break:break-word;
+}
+.file-row::before{
+  content:"";width:13px;height:15px;flex:none;background:var(--green);
+  mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 16'%3E%3Cpath fill='none' stroke='black' stroke-width='1.1' d='M2 1h6l4 4v10H2zM8 1v4h4M4.6 9h4.8M7 6.6v4.8'/%3E%3C/svg%3E");
+}
+.file-row:hover:not(:disabled){background:var(--hover);border-color:transparent}
+.file-row[aria-pressed="true"],#candidate-item[aria-pressed="true"]{
+  background:var(--selected);border-left-color:var(--git);
+}
+#candidate-item{display:grid;grid-template-columns:15px minmax(0,1fr);gap:4px 8px;background:transparent;border-left-color:transparent}
+#candidate-item::before{grid-column:1;grid-row:1/3;background:var(--git-hot)}
+#candidate-item-path,#candidate-item-status{grid-column:2}
+#candidate-item-status{margin:0}
+#candidate-item:not([aria-pressed="true"]):hover{background:var(--hover);border-color:transparent}
+.empty-note{color:var(--quiet);padding:8px 14px;font-size:12px}
+.verdict-line{display:flex;align-items:center;gap:11px;flex-wrap:wrap}
+.selected-file{min-width:0}
+.selected-file h2{font:600 16px/1.5 var(--mono);overflow-wrap:anywhere}
+.selected-file p{margin:10px 0;max-width:70ch}
+.selected-file button{margin:4px 0 16px}
+.graph-layout{
+  display:grid;grid-template-columns:102px minmax(0,1fr);min-width:0;
+  align-items:start;background:var(--input);border:1px solid var(--line);border-radius:5px;
+}
+.graph-layout .timeline-scroll{border:0;border-radius:0;background:transparent}
+.graph-layout .timeline-labels{
+  position:static;left:auto;width:auto;height:79px;
+  display:grid;grid-template-rows:32px 32px;align-items:center;
+  padding:12px 8px 0 12px;
+  background:transparent;
+  font:500 11px/1.2 var(--sans);
+}
+#timeline{padding:10px 5px 8px 0}
+.timeline-node{border:0;box-shadow:none}
+.timeline-node svg{overflow:hidden}
+.timeline-node[aria-pressed="true"]{
+  background:#361f27;
+  box-shadow:inset 0 0 0 1px #b04b5c;
+}
+.timeline-node[aria-pressed="true"] .node:not(.absent){
+  stroke:#ffb8bf;stroke-width:1.75;
+}
+.timeline-node:focus-visible{outline-offset:-1px}
+.timeline-node .connection{stroke:var(--target)}
+.timeline-node .node.source{fill:var(--blue)}
+.timeline-node .node.candidate:not(.absent){fill:var(--target)}
+#timeline-count{color:var(--quiet);font:11px var(--mono)}
+.commit-inspector .section-head{padding:10px 13px 0;margin:0}
+#commit-heading{padding:0}
+#commit-open{font-size:11px;padding:5px 8px}
+.candidate-evidence{display:block;margin:10px 0 14px;padding:12px 0;}
+.candidate-evidence .eyebrow{margin:10px 0 5px}
+.candidate-evidence .counterexample-label{margin-top:13px}
+.candidate-evidence[open]{border-bottom:1px solid var(--line)}
+@media(max-width:650px){
+  .graph-layout{grid-template-columns:83px minmax(0,1fr)}
+  .graph-layout .timeline-labels{padding-left:7px;padding-right:2px;font-size:10px}
+}
+
+/* Primary review starts with the actual unstaged path and observed evidence. */
+#candidate-path{font-size:clamp(17px,2.1vw,22px);font-weight:600;letter-spacing:-.03em}
+#candidate-note{color:var(--text);font-size:13px;font-weight:560;margin:8px 0 0}
+.source-line{margin:8px 0 0}
+.candidate-stats{
+  display:flex;
+  justify-content:flex-start;
+  max-width:none;
+  border:0;
+  padding:0;
+  margin:7px 0 0;
+}
+.candidate-stats>div:not([hidden]){
+  display:flex;align-items:baseline;gap:7px;border:0;padding:0;
+}
+.candidate-stats dt{font-size:11px}
+.candidate-stats dd{font:600 12px/1.35 var(--mono);letter-spacing:0;margin:0;color:var(--muted)}
+.history-panel{padding-top:15px;margin-top:18px;border-top:1px solid var(--line)}
+
+/* Red registration, restrained CRT grain; no effects across the work surface. */
+.brand{display:inline-flex;align-items:center;width:178px;max-width:100%;flex:none}
+.brand .om-wordmark{display:block;width:178px;max-width:100%;height:auto;overflow:visible}
+.masthead{
+  background:
+    repeating-linear-gradient(0deg,#ffffff03 0 1px,transparent 1px 4px),
+    #17171b;
+  border-bottom-color:#463038;
+}
+.tabs button,.tabs a{
+  font-family:var(--mono);letter-spacing:.015em;font-size:12px;
+}
+.tabs [aria-selected="true"]{
+  color:var(--text);border-color:var(--git);
+  background:linear-gradient(0deg,#ef535f12 0%,transparent 100%);
+}
+.edition,footer{font-family:var(--mono);font-size:10px;letter-spacing:.015em}
+.file-sidebar h2,.file-sidebar h3,.file-sidebar h4,
+#history-title,.section-head .eyebrow,.detail-grid h4{
+  font-family:var(--mono);font-weight:550;letter-spacing:.035em;
+}
+.file-row{font-size:12px}
+#candidate-item-path{font-size:12px}
+#candidate-path{font-size:clamp(17px,2.1vw,22px);font-weight:600;letter-spacing:-.025em}
+#verdict,#selected-path,#summary-title,#replay-title{
+  font-family:var(--mono);font-weight:600;letter-spacing:-.035em;
+}
+#candidate-note{color:#e6dfe4}
+.graph-layout{
+  background:
+    repeating-linear-gradient(0deg,#ffffff03 0 1px,transparent 1px 4px),
+    var(--input);
+  border-color:#44333b;
+}
+.timeline-node .track.source{stroke:#64768a}
+.timeline-node .track.candidate{stroke:#62343f}
+.timeline-node .node.candidate.absent{fill:#201a21;stroke:#71414b}
+.timeline-node .node.candidate:not(.absent){stroke:#1c1219}
+.timeline-node[aria-pressed="true"] .node:not(.absent){stroke:#ffb8bf}
+.timeline-node .commit-short{font-family:var(--mono);font-size:10px}
+.metric>strong{font-family:var(--mono);font-weight:650;font-size:clamp(23px,3vw,32px)}
+.candidate-stats dd,#range,#budget-value{font-family:var(--mono)}
+@media(max-width:900px){
+  .brand,.brand .om-wordmark{width:156px}
+}
+@media(max-width:650px){
+  .brand,.brand .om-wordmark{width:139px}
+  .tabs button,.tabs a{font-size:11px}
+  .edition{font-size:10px}
+}
+@media(max-width:340px){
+  .brand,.brand .om-wordmark{width:123px}
+  .edition{font-size:9px}
+}
+
+</style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" class="om-wordmark" role="img" aria-label="OmitMeter" viewBox="0 0 202 30" width="202" height="30"><g fill="#ff4356"><path d="M1 4h7l8 13 8-13h7L16 29z"/><path d="m11 1 5 9 5-9zM0 10l8 14H0zm32 0v14h-8z"/></g><g transform="translate(43,5) skewX(-8) scale(.95,1)" fill="#f3f1f2" fill-rule="evenodd"><path d="M0 4 4 0h12v16l-4 4H0zm5 1v10h6V5zM19 20V0h5l5 8 5-8h5v20h-5V9l-5 8-5-8v11zm23 0V0h5v20zm8-20h16v5h-5v15h-6V5h-5z"/><path fill="#ff4356" d="M70 20V0h5l5 8 5-8h5v20h-5V9l-5 8-5-8v11zm23 0V0h15v5H98v3h8v4h-8v3h10v5zm18-20h16v5h-5v15h-6V5h-5zm19 20V0h14v5h-9v3h7v4h-7v3h9v5zM147 20V0h13l3 3v8l-3 3 4 6h-6l-4-6h-2v6zm5-15v5h6V5z" transform="translate(0,0)"/></g></svg></div>
+    <nav class="tabs" role="tablist" aria-label="Workspace">
+      <button id="tab-review" role="tab" aria-selected="true" aria-controls="review" type="button">Review</button>
+      <button id="tab-replay" role="tab" aria-selected="false" aria-controls="replay" type="button">Replay</button>
+      <button id="tab-policy" role="tab" aria-selected="false" aria-controls="summary" type="button">Policy</button>
+    </nav>
+    <div class="edition"><span id="mode"></span><span class="offline">Local · read-only</span></div>
+  </header>
+  <main>
+    <section class="pane review-pane" id="review" role="tabpanel" aria-labelledby="tab-review">
+      <div class="review-layout">
+        <aside class="file-sidebar" aria-label="Changed files">
+          <h2 id="staged-label">Staged files</h2>
+          <ul id="staged" class="path-list"></ul>
+          <h2>Review candidate</h2>
+          <button id="candidate-item" class="file-row candidate" type="button" aria-pressed="false" hidden><span id="candidate-item-path"></span><small id="candidate-item-status"></small></button>
+          <p id="no-candidate" class="empty-note" hidden>No candidate</p>
+        </aside>
+        <article class="review-main">
+          <header id="review-header" class="review-header">
+            <div class="verdict-line"><span class="pill" id="verdict-badge"></span><h2 id="verdict"></h2></div>
+            <p class="reason" id="reason"></p>
+          </header>
+          <div id="selected-file" class="selected-file" hidden>
+            <h2 id="selected-path"></h2>
+            <p>This snapshot contains only the top association, not individual recommendations for every staged file.</p>
+            <button type="button" id="back-candidate">View review candidate</button>
+          </div>
+          <div id="candidate" class="candidate-grid" hidden>
+            <div class="candidate-main">
+              <p id="candidate-label" class="eyebrow" hidden></p>
+              <h2 id="candidate-path" class="path"></h2>
+              <p id="candidate-note"></p>
+              <p class="source-line">Staged path: <code id="source"></code></p>
+            </div>
+            <dl class="candidate-stats">
+              <div hidden><dt>Shared / source</dt><dd id="support"></dd></div>
+              <div hidden><dt>Co-edit frequency</dt><dd id="confidence"></dd></div>
+              <div><dt>Lift</dt><dd id="lift"></dd></div>
+            </dl>
+            <section class="history-panel" aria-labelledby="history-title">
+              <div class="section-head"><h3 id="history-title">Co-change history</h3><span id="timeline-count"></span></div>
+              <p class="history-note">Latest source changes · oldest first</p>
+              <div class="graph-layout">
+                <div class="timeline-labels"><span class="source-label">Source</span><span class="target-label">Candidate</span></div>
+                <div class="timeline-scroll"><div id="timeline" aria-label="Source and candidate co-change history"></div></div>
+              </div>
+              <p class="history-note">Linked nodes = both paths changed in that commit.</p>
+            </section>
+            <section class="commit-inspector" aria-labelledby="commit-heading">
+              <div class="section-head"><h3 id="commit-heading">Selected commit</h3><button id="commit-open" type="button" hidden>Open in Replay →</button></div>
+              <p id="commit-note"></p>
+              <ul id="commit-files" class="path-list"></ul>
+            </section>
+            <details class="candidate-evidence">
+              <summary>Commit references</summary>
+              <p class="eyebrow">Shared</p><div id="evidence" class="hash-list"></div>
+              <p class="eyebrow counterexample-label">Source without candidate</p><div id="counterexamples" class="hash-list counterexamples"></div>
+            </details>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section id="summary" class="pane summary-panel" role="tabpanel" aria-labelledby="tab-policy" hidden>
+      <div class="section-head"><h2 id="summary-title">Validation policy</h2><span id="qualification" class="pill"></span></div>
+      <p id="coverage"></p>
+      <div class="metrics-grid">
+        <div class="metric"><span>Hidden-file hit rate</span><strong id="hits"></strong><small id="hits-count"></small></div>
+        <div class="metric"><span>Hidden-file precision</span><strong id="precision"></strong><small id="precision-count"></small></div>
+        <div class="metric"><span>Intact alert rate</span><strong id="alarm-rate"></strong><small id="alarm-count"></small></div>
+        <div class="metric"><span>Frequency baseline hit rate</span><strong id="baseline"></strong><small id="baseline-count"></small></div>
+      </div>
+      <div class="validation-grid">
+        <div id="comparison" class="comparison">
+          <h3>Hidden-file recovery</h3>
+          <p>Both methods evaluated against the same hidden-file trials.</p>
+          <div class="bar-row"><span>OmitMeter</span><b id="model-bar-value"></b><div class="bar-track"><div id="model-bar" class="bar"></div></div></div>
+          <div class="bar-row"><span>Most common prior file</span><b id="baseline-bar-value"></b><div class="bar-track"><div id="baseline-bar" class="bar baseline-bar"></div></div></div>
+          <p id="comparison-note"></p>
+        </div>
+        <div class="gate">
+          <h3>Warning policy</h3>
+          <p id="gate"></p>
+          <ul id="gate-tests" class="gate-tests"></ul>
+          <p class="small">Each candidate must also have ≥4 shared commits, ≥65% co-edit frequency, and lift ≥1.2×.</p>
+        </div>
+      </div>
+      <div id="budget-simulator" class="budget-simulator">
+        <div><h3>Alert budget simulator</h3><p>Does not change the saved verdict.</p></div>
+        <div class="budget-control">
+          <label for="budget-slider">Simulated budget <output id="budget-value"></output></label>
+          <input id="budget-slider" type="range" min="0" max="100" step="1" value="10">
+          <p id="budget-result" role="status"></p>
+          <p id="budget-count"></p>
+        </div>
+      </div>
+    <details class="method">
+      <summary>Method and limitations</summary>
+      <p>Co-edits are a historical association, not the probability of an omission. Review the diff before staging a suggested file.</p>
+      <p>The audit follows first-parent Git history. Broad commits outside the 1–12 file range are excluded; 20 eligible commits establish the warm-up. For every subsequent eligible commit, the model and baseline are computed solely from preceding eligible history. A hidden-file trial removes one real file from a multi-file commit; an intact trial leaves the full commit untouched.</p>
+      <p>Precision is correct hidden-file guesses divided by guesses made. Hidden-file hit rate includes abstentions in the denominator. The intact alert rate counts intact replays for which the model still suggested an extra file. Intact commits are not known to be complete; the intact alert rate measures extra suggestions, not verified false positives. A historical association is not a dependency, and synthetic omission recovery is not proof of catching genuine omitted changes.</p>
+      <p>The generated report contains paths and short commit IDs from your repository. Keep it private if the repository is private. No network requests or automatic modifications are performed.</p>
+    </details>
+    </section>
+    <section id="replay" class="pane replay-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>
+      <div class="section-head"><h2 id="replay-title">Commit replay</h2><span id="trial-count"></span></div>
+      <p class="history-note">Oldest first · intact and hidden-file trials</p>
+      <div class="toolbar">
+        <label for="filter">Outcome
+          <select id="filter"><option value="all">All replay events</option><option value="hit">Correct recovery</option><option value="miss">Wrong suggestion</option><option value="abstain">Hidden trial: no suggestion</option><option value="alarm">Intact alert</option><option value="quiet">Intact: no suggestion</option><option value="control">Control only (single file)</option></select>
+        </label>
+        <label for="search">Find a commit or path
+          <input type="search" id="search" placeholder="e.g. abc123 or config.py" autocomplete="off">
+        </label>
+      </div>
+      <div class="table-scroll">
+        <table id="events">
+          <thead><tr><th scope="col">Commit</th><th scope="col">Withheld file</th><th scope="col">Top suggestion</th><th scope="col">Hidden result</th><th scope="col">Intact control</th><th scope="col">Inspect</th></tr></thead>
+          <tbody id="events-body"></tbody>
+        </table>
+      </div>
+      <div class="pagination"><button id="prev" type="button">← Previous</button><span id="range"></span><button id="next" type="button">Next →</button></div>
+      <section id="detail" class="detail" hidden aria-labelledby="detail-title">
+        <div class="section-head"><p class="eyebrow">Replay evidence</p><button id="close" type="button" aria-label="Close replay evidence">Close ×</button></div>
+        <h3 id="detail-title"></h3>
+        <p id="detail-note"></p>
+        <div class="detail-grid">
+          <div><h4>Actual committed files</h4><ul id="actual-files" class="path-list"></ul></div>
+          <div><h4>Visible during hidden trial</h4><ul id="visible-files" class="path-list"></ul></div>
+          <dl class="trial-results">
+            <div><dt>Withheld truth</dt><dd id="detail-hidden"></dd></div>
+            <div><dt>Model suggestion</dt><dd id="detail-guess"></dd></div>
+            <div><dt>Frequency baseline</dt><dd id="detail-baseline"></dd></div>
+            <div><dt>Intact suggestion</dt><dd id="detail-alarm"></dd></div>
+          </dl>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer><span>Snapshot · no automatic changes</span><span id="footer-history"></span></footer>
+  <script type="application/json" id="report">{"demo":true,"history":120,"eligible":120,"staged":["src/ledger.py"],"verdict":"review","reason":"This file usually changes with your staged path.","candidate":{"path":"tests/test_ledger.py","source":"src/ledger.py","support":13,"seen":15,"confidence":0.8666666666666667,"lift":8.0,"timeline":[{"id":"1d7c350f17","together":true},{"id":"884fe18c7d","together":true},{"id":"97ec9a80ba","together":true},{"id":"bac127345d","together":true},{"id":"c6362882eb","together":true},{"id":"0a96959026","together":true},{"id":"3406893cec","together":false},{"id":"4db799010d","together":true},{"id":"655fe2e942","together":true},{"id":"f4cf232383","together":true},{"id":"044ad7d8c2","together":true},{"id":"d9a14d3560","together":true},{"id":"110be0b621","together":true},{"id":"88f3dac794","together":false},{"id":"77e7c703d5","together":true}],"evidence":["77e7c703d5","110be0b621","d9a14d3560","044ad7d8c2","f4cf232383"],"counterexamples":["88f3dac794","3406893cec"]},"budget":0.1,"qualified":true,"metrics":{"trials":89,"controls":100,"attempts":71,"hits":71,"baseline_hits":2,"alarms":6},"trials":[{"id":"47e15d5203","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"288ab95c90","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"bb10624e4f","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"1025b441f7","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"bac127345d","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"tests/test_ledger.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"b63ae61e27","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"c4d9936661","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"e7ddddbd4a","files":["docs/usage.md","src/receipts.py"],"hidden":"src/receipts.py","guess":null,"baseline":"src/cart.py","alarm":null},{"id":"aa9c738267","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"4151b79f04","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"efced93df1","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"c700980362","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"c6362882eb","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"dba4578e1a","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"ca170affe3","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"dc51504721","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"cb5fa66d9c","files":["docs/usage.md","src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"src/cart.py","alarm":null},{"id":"44fed3ab58","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"0e4f6c256a","files":["src/invoices.py"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"391976d378","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"0a96959026","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"fb3e51c60c","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"4b9f9ab559","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"5c6a5d3ace","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"2131667958","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"93f8a67c13","files":["docs/usage.md","src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"src/cart.py","alarm":null},{"id":"95e3eb9b7e","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"3c279e0bdd","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"3406893cec","files":["src/ledger.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_ledger.py"},{"id":"74b4ed83bf","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"67e6a8aa9d","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d3b8b76a8a","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"9515c1d961","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"c59752f7a6","files":["docs/checkout.md","src/cart.py"],"hidden":"src/cart.py","guess":null,"baseline":"docs/usage.md","alarm":"tests/test_cart.py"},{"id":"03cc57bae3","files":["docs/usage.md","src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"src/cart.py","alarm":null},{"id":"5031596162","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"4db799010d","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"tests/test_ledger.py","guess":"tests/test_ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"7f5aab4d49","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"a6d3dfe209","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"5ec0965e5f","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"12735a0ce9","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"98418bb1e4","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"bdc1fffce0","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"58e295e4f2","files":["docs/usage.md","src/tax.py","tests/test_tax.py"],"hidden":"docs/usage.md","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"655fe2e942","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"bc08a4d493","files":["src/orders.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_orders.py"},{"id":"c7a2ca719d","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d1da748354","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"e34eaa303c","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"3c8066e903","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"5f14073572","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"632b5c49ce","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"f4cf232383","files":["docs/usage.md","src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"src/cart.py","alarm":null},{"id":"ccd7e82796","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"75b1b0802c","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"46ff9082e6","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"4a108a8256","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"24b3bbccbd","files":["src/pricing.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_pricing.py"},{"id":"ab1610bef6","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"de83e26701","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"044ad7d8c2","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"b35f193e84","files":["docs/usage.md","src/orders.py","tests/test_orders.py"],"hidden":"src/orders.py","guess":"src/orders.py","baseline":"src/cart.py","alarm":null},{"id":"d463e2af6e","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"9aae26ef30","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"7bbf1c4742","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"33d1f101fb","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"59d2db36a3","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"e8cc8cd6bd","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"d9a14d3560","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"959e726d5e","files":["docs/checkout.md","src/cart.py"],"hidden":"src/cart.py","guess":null,"baseline":"docs/usage.md","alarm":"tests/test_cart.py"},{"id":"e9bf877f51","files":["docs/usage.md","src/cart.py","tests/test_cart.py"],"hidden":"docs/usage.md","guess":null,"baseline":"docs/usage.md","alarm":null},{"id":"07e55745d0","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"b103f966bc","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"7e01da46e3","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"src/pricing.py","guess":"src/pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"4e5ee21e97","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"36ce530603","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"110be0b621","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"ef877878ee","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"435dc570f4","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"2c3117c493","files":["docs/usage.md","src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"src/cart.py","alarm":null},{"id":"118e5116dd","files":["src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"docs/usage.md","alarm":null},{"id":"23390e6580","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"62a9f24f54","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"tests/test_invoices.py","guess":"tests/test_invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"ec1e274d44","files":["src/tax.py","tests/test_tax.py"],"hidden":"src/tax.py","guess":"src/tax.py","baseline":"docs/usage.md","alarm":null},{"id":"88f3dac794","files":["src/ledger.py"],"hidden":null,"guess":null,"baseline":null,"alarm":"tests/test_ledger.py"},{"id":"aa9ad9d8c7","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"4742a4d1e4","files":["src/cart.py","tests/test_cart.py"],"hidden":"tests/test_cart.py","guess":"tests/test_cart.py","baseline":"docs/usage.md","alarm":null},{"id":"d5a3989df6","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"tests/test_receipts.py","guess":"tests/test_receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"ebb8003980","files":["docs/usage.md","src/offers.py","tests/test_offers.py"],"hidden":"src/offers.py","guess":"src/offers.py","baseline":"src/cart.py","alarm":null},{"id":"d3c0cff81d","files":["src/pricing.py","tests/test_pricing.py"],"hidden":"tests/test_pricing.py","guess":"tests/test_pricing.py","baseline":"docs/usage.md","alarm":null},{"id":"9d0bc59734","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"0aa9974cca","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null},{"id":"77e7c703d5","files":["src/ledger.py","tests/test_ledger.py"],"hidden":"src/ledger.py","guess":"src/ledger.py","baseline":"docs/usage.md","alarm":null},{"id":"fd5a170874","files":["src/orders.py","tests/test_orders.py"],"hidden":"tests/test_orders.py","guess":"tests/test_orders.py","baseline":"docs/usage.md","alarm":null},{"id":"9eaefccd02","files":["src/cart.py","tests/test_cart.py"],"hidden":"src/cart.py","guess":"src/cart.py","baseline":"docs/usage.md","alarm":null},{"id":"3ad1024d3e","files":["src/receipts.py","tests/test_receipts.py"],"hidden":"src/receipts.py","guess":"src/receipts.py","baseline":"docs/usage.md","alarm":null},{"id":"30340257ad","files":["src/offers.py","tests/test_offers.py"],"hidden":"tests/test_offers.py","guess":"tests/test_offers.py","baseline":"docs/usage.md","alarm":null},{"id":"a157580750","files":["docs/usage.md"],"hidden":null,"guess":null,"baseline":null,"alarm":null},{"id":"1301af48ba","files":["src/invoices.py","tests/test_invoices.py"],"hidden":"src/invoices.py","guess":"src/invoices.py","baseline":"docs/usage.md","alarm":null},{"id":"94f76abc40","files":["src/tax.py","tests/test_tax.py"],"hidden":"tests/test_tax.py","guess":"tests/test_tax.py","baseline":"docs/usage.md","alarm":null}],"failed_checks":[]}</script>
+  <script>
+/* OmitMeter — render the inert audit data, never inject repository strings as HTML. */
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const put = (id, value) => { $(id).textContent = String(value); };
+  const report = JSON.parse($('report').textContent);
+  if (!report) {
+    put('verdict','No audit loaded.');
+    put('reason','Generate an offline HTML report with the OmitMeter CLI.');
+    $('summary').hidden = $('replay').hidden = true;
+    return;
+  }
+  const {metrics:m, trials, candidate:c} = report;
+  const panes = {review:'review', replay:'replay', policy:'summary'};
+  function openTab(name) {
+    for(const [tab,id] of Object.entries(panes)) {
+      $(id).hidden=tab!==name;
+      $('tab-'+tab).setAttribute('aria-selected',String(tab===name));
+      $('tab-'+tab).tabIndex=tab===name?0:-1;
+    }
+  }
+  for(const name of Object.keys(panes)) {
+    const button=$('tab-'+name);
+    button.onclick=()=>openTab(name);
+    button.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+      const names=Object.keys(panes), i=names.indexOf(name);
+      const next=e.key==='Home'?0:e.key==='End'?2:(i+3+(e.key==='ArrowRight'?1:-1))%3;
+      e.preventDefault();
+      openTab(names[next]);
+      $('tab-'+names[next]).focus();
+    };
+  }
+  openTab('review');
+  const rate = (n,d) => d ? n/d : null;
+  const pc = x => x==null?'—':(100*x).toFixed(1)+'%';
+  const pct = (n,d) => pc(rate(n,d));
+  const pair = (n,d) => n+' / '+d;
+  const label = val => val ?? '—';
+  const verdictLabels = {
+    review:['Review','Review'],
+    abstain:['No warning issued','Abstain'],
+    empty:['No staged files to review','Not staged']
+  };
+  put('mode',report.demo?'Demo repository':'Private repository');
+  put('footer-history',report.history+' commits inspected · No telemetry');
+  $('review').dataset.verdict = report.verdict;
+  const verdict = verdictLabels[report.verdict] || verdictLabels.abstain;
+  put('verdict',verdict[0]);
+  put('verdict-badge',verdict[1]);
+  put('reason',report.reason);
+  const candidateVisible = c!=null;
+  $('candidate').hidden = !candidateVisible;
+  $('review-header').hidden = candidateVisible && report.verdict==='review';
+  $('candidate-item').hidden=!candidateVisible;
+  $('no-candidate').hidden=candidateVisible;
+  $('back-candidate').hidden=!candidateVisible;
+  $('verdict-badge').dataset.status=report.verdict;
+  if (candidateVisible) {
+    put('candidate-label',report.verdict==='review'?'Unstaged candidate':'Suppressed candidate');
+    put('candidate-item-path',c.path);
+    put('candidate-item-status',report.verdict==='review'?'Review':'Suppressed');
+    $('candidate-item').title=c.path;
+    put('candidate-path',c.path);
+    put('source',c.source);
+    put('support',pair(c.support,c.seen));
+    put('confidence',pc(c.confidence));
+    put('lift',c.lift.toFixed(2)+'×');
+    put('candidate-note','Changed together '+c.support+' of '+c.seen+' times.');
+    for(const [id,commits] of [['evidence',c.evidence],['counterexamples',c.counterexamples||[]]]) {
+      if(!commits.length) put(id,'None in report');
+      for(const commit of commits) {
+        const badge=document.createElement('code');
+        badge.textContent=commit;
+        $(id).append(badge);
+      }
+    }
+  }
+  function list(id,strings,empty='No files') {
+    const target=$(id);
+    target.replaceChildren();
+    for(const name of strings.length?strings:[empty]) {
+      const li=document.createElement('li');
+      li.textContent=name;
+      target.append(li);
+    }
+  }
+  put('staged-label','Staged files · '+report.staged.length);
+  const stagedButtons=[];
+  function selectCandidate() {
+    $('selected-file').hidden=true;
+    $('candidate').hidden=!candidateVisible;
+    $('review-header').hidden=candidateVisible&&report.verdict==='review';
+    $('candidate-item').setAttribute('aria-pressed',String(candidateVisible));
+    stagedButtons.forEach(b=>b.setAttribute('aria-pressed','false'));
+  }
+  $('candidate-item').onclick=selectCandidate;
+  $('back-candidate').onclick=selectCandidate;
+  for(const path of report.staged) {
+    const li=document.createElement('li'), button=document.createElement('button');
+    button.type='button';
+    button.className='file-row';
+    button.textContent=path;
+    button.title=path;
+    button.setAttribute('aria-pressed','false');
+    button.onclick=()=>{
+      if(c&&path===c.source) {
+        selectCandidate();
+        $('candidate-item').setAttribute('aria-pressed','false');
+      }else {
+        $('candidate').hidden=true;
+        $('review-header').hidden=false;
+        $('candidate-item').setAttribute('aria-pressed','false');
+        $('selected-file').hidden=false;
+        put('selected-path',path);
+      }
+      stagedButtons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+    };
+    stagedButtons.push(button);
+    li.append(button);
+    $('staged').append(li);
+  }
+  if(!report.staged.length) list('staged',[],'No staged changes.');
+  selectCandidate();
+
+  // Every column represents one of the source file's observed commits.
+  // The target marker appears only if that candidate changed in the same commit.
+  const graph=$('timeline'), nodes=[];
+  const timeline=(c?.timeline||[]).slice(-15);
+  function svgEl(tag,attrs) {
+    const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));
+    return e;
+  }
+  function selectCommit(entry,button) {
+    nodes.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+    put('commit-heading','Commit '+entry.id);
+    put('commit-note',entry.together?'Both paths changed.':'Source changed; candidate did not.');
+    const trial=trials.find(t=>t.id===entry.id);
+    const files=trial?.files || (entry.together?[c.source,c.path]:[c.source]);
+    list('commit-files',files);
+    if(!trial) {
+      const note=document.createElement('li');
+      note.className='empty-note';
+      note.textContent='Other changed paths not recorded in this snapshot.';
+      $('commit-files').append(note);
+    }
+    $('commit-open').hidden=!trial;
+    $('commit-open').onclick=()=>{
+      if(!trial)return;
+      openTab('replay');
+      $('filter').value='all';
+      $('search').value=entry.id;
+      filterTable();
+      inspect(trial);
+    };
+  }
+  put('timeline-count',timeline.length+' commits');
+  if(c && !timeline.length) {
+    put('timeline','No timeline in this snapshot.');
+    put('commit-note','No selected commit. See commit references below.');
+  }
+  for(const entry of timeline) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='timeline-node';
+    button.dataset.together=String(entry.together);
+    button.setAttribute('aria-pressed','false');
+    button.setAttribute('aria-label',entry.id+(entry.together?': shared change':': source-only change'));
+    button.title=entry.id+(entry.together?' · shared change':' · source only');
+    const svg=svgEl('svg',{viewBox:'0 0 48 68','aria-hidden':'true'});
+    const line=(cls,y,stroke)=>svgEl('path',{class:cls,d:'M0 '+y+' H48',stroke,'stroke-width':1.5,fill:'none'});
+    svg.append(line('track source',18,'#788fa6'),line('track candidate',50,'#65323b'));
+    if(entry.together)svg.append(svgEl('path',{class:'connection',d:'M24 18 V50',stroke:'#ff4356','stroke-width':2,fill:'none'}));
+    svg.append(svgEl('circle',{class:'node source',cx:24,cy:18,r:4.5,fill:'#bcc1ce',stroke:'#181b21','stroke-width':1.5}));
+    svg.append(svgEl('circle',{class:entry.together?'node candidate':'node candidate absent',cx:24,cy:50,r:entry.together?4.5:2.5,fill:entry.together?'#ff4356':'#242831',stroke:entry.together?'#181b21':'#65323b','stroke-width':1.5}));
+    const hash=document.createElement('span');
+    hash.className='commit-short';
+    hash.textContent=entry.id.slice(0,5);
+    button.append(svg,hash);
+    button.onclick=()=>selectCommit(entry,button);
+    button.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+      const i=nodes.indexOf(button)+(e.key==='ArrowLeft'?-1:1);
+      if(nodes[i]){e.preventDefault();nodes[i].focus();nodes[i].onclick()}
+    };
+    graph.append(button);
+    nodes.push(button);
+  }
+  if(nodes.length) nodes.at(-1).onclick();
+  put('qualification',report.qualified?'History qualified':'History did not qualify');
+  $('qualification').dataset.status=report.qualified?'pass':'fail';
+  put('coverage',report.eligible+' of '+report.history+' commits were eligible. '+m.controls+
+    ' intact controls after warm-up; '+m.trials+' hidden-file trials.');
+  const hiddenRate=rate(m.hits,m.trials), precision=rate(m.hits,m.attempts);
+  const alarmRate=rate(m.alarms,m.controls), baselineRate=rate(m.baseline_hits,m.trials);
+  put('hits',pc(hiddenRate));
+  put('hits-count',m.hits+' correct of '+m.trials+' hidden trials');
+  put('precision',pc(precision));
+  put('precision-count',m.hits+' correct of '+m.attempts+' suggestions');
+  put('alarm-rate',pc(alarmRate));
+  put('alarm-count',m.alarms+' alerts in '+m.controls+' controls');
+  put('baseline',pc(baselineRate));
+  put('baseline-count',m.baseline_hits+' correct of '+m.trials+' hidden trials');
+  put('model-bar-value',pc(hiddenRate));
+  put('baseline-bar-value',pc(baselineRate));
+  $('model-bar').style.width=(hiddenRate??0)*100+'%';
+  $('baseline-bar').style.width=(baselineRate??0)*100+'%';
+  const diff=m.hits-m.baseline_hits;
+  put('comparison-note',m.trials===0?'No hidden-file trials available.' :
+    diff===0?'The model and baseline recovered the same number of files.' :
+    'The model recorded '+Math.abs(diff)+' '+(diff<0?'fewer':'more')+
+    (Math.abs(diff)===1?' recovery':' recoveries')+' than the baseline.');
+  put('gate',report.qualified?'All historical warning checks passed.':'One or more historical warning checks did not pass. OmitMeter abstains.');
+  const checks=[
+    ['At least 20 hidden-file trials',m.trials>=20,m.trials],
+    ['At least 10 model suggestions',m.attempts>=10,m.attempts],
+    ['More recoveries than the baseline',m.hits>m.baseline_hits,m.hits+' vs '+m.baseline_hits],
+    ['Precision ≥ 60%',precision===null?null:precision>=.6,pc(precision)],
+    ['Intact alert rate ≤ '+pc(report.budget),alarmRate===null?null:alarmRate<=report.budget,pc(alarmRate)]
+  ];
+  for (const [description,pass,observed] of checks) {
+    const item=document.createElement('li');
+    item.dataset.status=pass===null?'na':pass?'pass':'fail';
+    item.textContent=(pass===null?'— ':pass?'✓ ':'× ')+description+' · '+observed;
+    $('gate-tests').append(item);
+  }
+
+  const savedBudget=pc(report.budget);
+  const slider=$('budget-slider');
+  slider.value=Math.round(report.budget*100);
+  function simulate() {
+    const budget=Number(slider.value)/100;
+    put('budget-value',pc(budget));
+    put('budget-count',m.alarms+' alerts in '+m.controls+' intact controls ('+pc(alarmRate)+
+      '). Saved budget: '+savedBudget+' · Saved verdict: '+report.verdict.toUpperCase()+'.');
+    const fail=[];
+    if(m.trials<20)fail.push('only '+m.trials+' hidden trials (20 required)');
+    if(m.attempts<10)fail.push('only '+m.attempts+' suggestions (10 required)');
+    if(m.hits<=m.baseline_hits)fail.push('did not outperform the baseline ('+m.hits+' vs '+m.baseline_hits+')');
+    if(precision!==null&&precision<.6)fail.push('hidden precision '+pc(precision)+' is below 60%');
+    if(alarmRate!==null&&alarmRate>budget)fail.push('intact alert rate '+pc(alarmRate)+' exceeds '+pc(budget));
+    if(!report.staged.length){
+      $('budget-result').dataset.status='na';
+      put('budget-result','Simulated result: no staged files.');
+    }else if(report.staged.length>12){
+      $('budget-result').dataset.status='fail';
+      put('budget-result','Simulated abstain: staged change exceeds 12 paths.');
+    }else if(fail.length){
+      $('budget-result').dataset.status='fail';
+      put('budget-result','Simulated abstain: '+fail.join('; ')+'.');
+    }else if(!c){
+      $('budget-result').dataset.status='fail';
+      put('budget-result','Simulated abstain: no candidate meets the co-edit thresholds.');
+    }else{
+      $('budget-result').dataset.status='pass';
+      put('budget-result','Simulated review: all warning checks pass at this budget.');
+    }
+  }
+  slider.oninput=simulate;
+  simulate();
+
+  const hiddenStatus=t=>t.hidden==null?'control':t.guess==null?'abstain':t.guess===t.hidden?'hit':'miss';
+  const outcomes={control:'Control only',abstain:'Abstained',hit:'Recovered',miss:'Wrong guess'};
+  put('trial-count',trials.length+' replay events');
+  let page=0, filtered=[];
+  const perPage=15;
+  function td(row,value,cls='') {
+    const cell=document.createElement('td');
+    cell.textContent=label(value);
+    if(cls)cell.className=cls;
+    row.append(cell);
+    return cell;
+  }
+  function hideDetail(){
+    $('detail').hidden=true;
+  }
+  function inspect(t) {
+    $('detail').hidden=false;
+    put('detail-title','Commit '+t.id);
+    const isHidden=t.hidden!=null;
+    const result=hiddenStatus(t);
+    put('detail-note',outcomes[result]+'. '+(t.alarm==null ?
+      'Intact replay issued no suggestion.' :
+      'Intact replay issued an extra suggestion, counted as an intact alert.'));
+    list('actual-files',t.files);
+    list('visible-files',isHidden?t.files.filter(f=>f!==t.hidden):[],
+      'No hidden-file trial: a single-file commit.');
+    put('detail-hidden',label(t.hidden));
+    put('detail-guess',label(t.guess));
+    put('detail-baseline',label(t.baseline));
+    put('detail-alarm',label(t.alarm));
+    $('detail').scrollIntoView?.({block:'nearest'});
+  }
+  function renderTable() {
+    const body=$('events-body');
+    body.replaceChildren();
+    const start=page*perPage;
+    const slice=filtered.slice(start,start+perPage);
+    for(const t of slice) {
+      const tr=document.createElement('tr');
+      td(tr,t.id,'commit');
+      td(tr,t.hidden,'path');
+      td(tr,t.guess,'path');
+      const status=hiddenStatus(t);
+      const hidden=td(tr,outcomes[status],'outcome');
+      hidden.dataset.status=status;
+      const alarm=td(tr,t.alarm==null?'Quiet':'Alert','outcome');
+      alarm.dataset.status=t.alarm==null?'quiet':'alarm';
+      const cell=td(tr,'');
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='inspect';
+      button.textContent='Inspect →';
+      button.setAttribute('aria-label','Inspect replay '+t.id);
+      button.onclick=()=>inspect(t);
+      cell.append(button);
+      body.append(tr);
+    }
+    if(!slice.length) {
+      const tr=document.createElement('tr'), cell=td(tr,'No replay events match the current filters.','no-matches');
+      cell.colSpan=6;
+      body.append(tr);
+    }
+    put('range',slice.length?(start+1)+'–'+(start+slice.length)+' of '+filtered.length:'0 events');
+    $('prev').disabled=page===0;
+    $('next').disabled=start+slice.length>=filtered.length;
+  }
+  function filterTable() {
+    const choice=$('filter').value, q=$('search').value.toLowerCase().trim();
+    filtered=trials.filter(t=>{
+      if(choice==='alarm' && t.alarm==null) return false;
+      if(choice==='quiet' && t.alarm!=null) return false;
+      if(!['all','alarm','quiet'].includes(choice) && hiddenStatus(t)!==choice) return false;
+      return !q||[t.id,t.hidden,t.guess,t.baseline,t.alarm,...t.files].some(s=>s!=null&&s.toLowerCase().includes(q));
+    });
+    page=0;
+    hideDetail();
+    renderTable();
+  }
+  $('filter').onchange=filterTable;
+  $('search').oninput=filterTable;
+  $('prev').onclick=()=>{if(page>0){--page;hideDetail();renderTable()}};
+  $('next').onclick=()=>{if((page+1)*perPage<filtered.length){++page;hideDetail();renderTable()}};
+  $('close').onclick=hideDetail;
+  filterTable();
+})();
+
+</script>
+</body>
+</html>

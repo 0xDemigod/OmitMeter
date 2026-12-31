@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>OmitMeter · Git omission review</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" class="om-wordmark" role="img" aria-label="OmitMeter" viewBox="0 0 202 30" width="202" height="30"><g fill="#ff4356"><path d="M1 4h7l8 13 8-13h7L16 29z"/><path d="m11 1 5 9 5-9zM0 10l8 14H0zm32 0v14h-8z"/></g><g transform="translate(43,5) skewX(-8) scale(.95,1)" fill="#f3f1f2" fill-rule="evenodd"><path d="M0 4 4 0h12v16l-4 4H0zm5 1v10h6V5zM19 20V0h5l5 8 5-8h5v20h-5V9l-5 8-5-8v11zm23 0V0h5v20zm8-20h16v5h-5v15h-6V5h-5z"/><path fill="#ff4356" d="M70 20V0h5l5 8 5-8h5v20h-5V9l-5 8-5-8v11zm23 0V0h15v5H98v3h8v4h-8v3h10v5zm18-20h16v5h-5v15h-6V5h-5zm19 20V0h14v5h-9v3h7v4h-7v3h9v5zM147 20V0h13l3 3v8l-3 3 4 6h-6l-4-6h-2v6zm5-15v5h6V5z" transform="translate(0,0)"/></g></svg></div>
+    <nav class="tabs" role="tablist" aria-label="Workspace">
+      <button id="tab-review" role="tab" aria-selected="true" aria-controls="review" type="button">Review</button>
+      <button id="tab-replay" role="tab" aria-selected="false" aria-controls="replay" type="button">Replay</button>
+      <button id="tab-policy" role="tab" aria-selected="false" aria-controls="summary" type="button">Policy</button>
+    </nav>
+    <div class="edition"><span id="mode"></span><span class="offline">Local · read-only</span></div>
+  </header>
+  <main>
+    <section class="pane review-pane" id="review" role="tabpanel" aria-labelledby="tab-review">
+      <div class="review-layout">
+        <aside class="file-sidebar" aria-label="Changed files">
+          <h2 id="staged-label">Staged files</h2>
+          <ul id="staged" class="path-list"></ul>
+          <h2>Review candidate</h2>
+          <button id="candidate-item" class="file-row candidate" type="button" aria-pressed="false" hidden><span id="candidate-item-path"></span><small id="candidate-item-status"></small></button>
+          <p id="no-candidate" class="empty-note" hidden>No candidate</p>
+        </aside>
+        <article class="review-main">
+          <header id="review-header" class="review-header">
+            <div class="verdict-line"><span class="pill" id="verdict-badge"></span><h2 id="verdict"></h2></div>
+            <p class="reason" id="reason"></p>
+          </header>
+          <div id="selected-file" class="selected-file" hidden>
+            <h2 id="selected-path"></h2>
+            <p>This snapshot contains only the top association, not individual recommendations for every staged file.</p>
+            <button type="button" id="back-candidate">View review candidate</button>
+          </div>
+          <div id="candidate" class="candidate-grid" hidden>
+            <div class="candidate-main">
+              <p id="candidate-label" class="eyebrow" hidden></p>
+              <h2 id="candidate-path" class="path"></h2>
+              <p id="candidate-note"></p>
+              <p class="source-line">Staged path: <code id="source"></code></p>
+            </div>
+            <dl class="candidate-stats">
+              <div hidden><dt>Shared / source</dt><dd id="support"></dd></div>
+              <div hidden><dt>Co-edit frequency</dt><dd id="confidence"></dd></div>
+              <div><dt>Lift</dt><dd id="lift"></dd></div>
+            </dl>
+            <section class="history-panel" aria-labelledby="history-title">
+              <div class="section-head"><h3 id="history-title">Co-change history</h3><span id="timeline-count"></span></div>
+              <p class="history-note">Latest source changes · oldest first</p>
+              <div class="graph-layout">
+                <div class="timeline-labels"><span class="source-label">Source</span><span class="target-label">Candidate</span></div>
+                <div class="timeline-scroll"><div id="timeline" aria-label="Source and candidate co-change history"></div></div>
+              </div>
+              <p class="history-note">Linked nodes = both paths changed in that commit.</p>
+            </section>
+            <section class="commit-inspector" aria-labelledby="commit-heading">
+              <div class="section-head"><h3 id="commit-heading">Selected commit</h3><button id="commit-open" type="button" hidden>Open in Replay →</button></div>
+              <p id="commit-note"></p>
+              <ul id="commit-files" class="path-list"></ul>
+            </section>
+            <details class="candidate-evidence">
+              <summary>Commit references</summary>
+              <p class="eyebrow">Shared</p><div id="evidence" class="hash-list"></div>
+              <p class="eyebrow counterexample-label">Source without candidate</p><div id="counterexamples" class="hash-list counterexamples"></div>
+            </details>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section id="summary" class="pane summary-panel" role="tabpanel" aria-labelledby="tab-policy" hidden>
+      <div class="section-head"><h2 id="summary-title">Validation policy</h2><span id="qualification" class="pill"></span></div>
+      <p id="coverage"></p>
+      <div class="metrics-grid">
+        <div class="metric"><span>Hidden-file hit rate</span><strong id="hits"></strong><small id="hits-count"></small></div>
+        <div class="metric"><span>Hidden-file precision</span><strong id="precision"></strong><small id="precision-count"></small></div>
+        <div class="metric"><span>Intact alert rate</span><strong id="alarm-rate"></strong><small id="alarm-count"></small></div>
+        <div class="metric"><span>Frequency baseline hit rate</span><strong id="baseline"></strong><small id="baseline-count"></small></div>
+      </div>
+      <div class="validation-grid">
+        <div id="comparison" class="comparison">
+          <h3>Hidden-file recovery</h3>
+          <p>Both methods evaluated against the same hidden-file trials.</p>
+          <div class="bar-row"><span>OmitMeter</span><b id="model-bar-value"></b><div class="bar-track"><div id="model-bar" class="bar"></div></div></div>
+          <div class="bar-row"><span>Most common prior file</span><b id="baseline-bar-value"></b><div class="bar-track"><div id="baseline-bar" class="bar baseline-bar"></div></div></div>
+          <p id="comparison-note"></p>
+        </div>
+        <div class="gate">
+          <h3>Warning policy</h3>
+          <p id="gate"></p>
+          <ul id="gate-tests" class="gate-tests"></ul>
+          <p class="small">Each candidate must also have ≥4 shared commits, ≥65% co-edit frequency, and lift ≥1.2×.</p>
+        </div>
+      </div>
+      <div id="budget-simulator" class="budget-simulator">
+        <div><h3>Alert budget simulator</h3><p>Does not change the saved verdict.</p></div>
+        <div class="budget-control">
+          <label for="budget-slider">Simulated budget <output id="budget-value"></output></label>
+          <input id="budget-slider" type="range" min="0" max="100" step="1" value="10">
+          <p id="budget-result" role="status"></p>
+          <p id="budget-count"></p>
+        </div>
+      </div>
+    <details class="method">
+      <summary>Method and limitations</summary>
+      <p>Co-edits are a historical association, not the probability of an omission. Review the diff before staging a suggested file.</p>
+      <p>The audit follows first-parent Git history. Broad commits outside the 1–12 file range are excluded; 20 eligible commits establish the warm-up. For every subsequent eligible commit, the model and baseline are computed solely from preceding eligible history. A hidden-file trial removes one real file from a multi-file commit; an intact trial leaves the full commit untouched.</p>
+      <p>Precision is correct hidden-file guesses divided by guesses made. Hidden-file hit rate includes abstentions in the denominator. The intact alert rate counts intact replays for which the model still suggested an extra file. Intact commits are not known to be complete; the intact alert rate measures extra suggestions, not verified false positives. A historical association is not a dependency, and synthetic omission recovery is not proof of catching genuine omitted changes.</p>
+      <p>The generated report contains paths and short commit IDs from your repository. Keep it private if the repository is private. No network requests or automatic modifications are performed.</p>
+    </details>
+    </section>
+    <section id="replay" class="pane replay-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>
+      <div class="section-head"><h2 id="replay-title">Commit replay</h2><span id="trial-count"></span></div>
+      <p class="history-note">Oldest first · intact and hidden-file trials</p>
+      <div class="toolbar">
+        <label for="filter">Outcome
+          <select id="filter"><option value="all">All replay events</option><option value="hit">Correct recovery</option><option value="miss">Wrong suggestion</option><option value="abstain">Hidden trial: no suggestion</option><option value="alarm">Intact alert</option><option value="quiet">Intact: no suggestion</option><option value="control">Control only (single file)</option></select>
+        </label>
+        <label for="search">Find a commit or path
+          <input type="search" id="search" placeholder="e.g. abc123 or config.py" autocomplete="off">
+        </label>
+      </div>
+      <div class="table-scroll">
+        <table id="events">
+          <thead><tr><th scope="col">Commit</th><th scope="col">Withheld file</th><th scope="col">Top suggestion</th><th scope="col">Hidden result</th><th scope="col">Intact control</th><th scope="col">Inspect</th></tr></thead>
+          <tbody id="events-body"></tbody>
+        </table>
+      </div>
+      <div class="pagination"><button id="prev" type="button">← Previous</button><span id="range"></span><button id="next" type="button">Next →</button></div>
+      <section id="detail" class="detail" hidden aria-labelledby="detail-title">
+        <div class="section-head"><p class="eyebrow">Replay evidence</p><button id="close" type="button" aria-label="Close replay evidence">Close ×</button></div>
+        <h3 id="detail-title"></h3>
+        <p id="detail-note"></p>
+        <div class="detail-grid">
+          <div><h4>Actual committed files</h4><ul id="actual-files" class="path-list"></ul></div>
+          <div><h4>Visible during hidden trial</h4><ul id="visible-files" class="path-list"></ul></div>
+          <dl class="trial-results">
+            <div><dt>Withheld truth</dt><dd id="detail-hidden"></dd></div>
+            <div><dt>Model suggestion</dt><dd id="detail-guess"></dd></div>
+            <div><dt>Frequency baseline</dt><dd id="detail-baseline"></dd></div>
+            <div><dt>Intact suggestion</dt><dd id="detail-alarm"></dd></div>
+          </dl>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer><span>Snapshot · no automatic changes</span><span id="footer-history"></span></footer>
+  <script type="application/json" id="report">null</script>
+  <script src="dashboard.js"></script>
+</body>
+</html>
