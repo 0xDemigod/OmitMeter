@@ -96,11 +96,19 @@ if(report.demo){
   assert.equal(fields.review.dataset.verdict,report.verdict);
  }
 }
-// A manual list must survive abstention without changing the saved verdict.
 const legacy={...report,verdict:'abstain',candidate:null,staged:['src/a.py']};
 delete legacy.review_list;
 delete legacy.worktree;
+delete legacy.local_matches;
 assert(render(legacy)['review-list'].hidden);
+assert(render(legacy)['local-panel'].hidden);
+assert(render(legacy)['missing-panel'].hidden);
+const gap={path:'src/new.py',state:'untracked',importer:'src/a.py',line:3,detail:"imports '.new'"};
+const gaps=render({...legacy,missing:{warnings:[gap],notes:[]}});
+assert(!gaps['missing-panel'].hidden && gaps['local-panel'].hidden);
+assert.equal(gaps.verdict.textContent,'No historical warning issued');
+assert.equal(gaps['missing-paths'].children[0].children[0].textContent,gap.path);
+assert.equal(gaps['missing-paths'].children[0].children[2].children[1].textContent,'src/a.py:3');
 const empty=render({...legacy,review_list:[]});
 assert.equal(empty['review-paths'].children.length,0);
 assert.equal(empty['review-list-note'].textContent,'No related paths to check.');
@@ -111,15 +119,34 @@ const manual=render({...legacy,review_list:entries,worktree:true,partial:legacy.
 assert(!manual['review-list'].hidden && manual.candidate.hidden);
 assert.equal(manual.staged.children[0].children[0].children[1].textContent,'Partially staged');
 assert.equal(manual.review.dataset.verdict,'abstain');
+assert.equal(manual.verdict.textContent,'No historical warning issued');
 assert.equal(manual['hits-count'].textContent,fields['hits-count'].textContent);
 const rows=manual['review-paths'].children;
-assert.deepStrictEqual(rows.map(row=>row.children[0].textContent),entries.map(e=>e.path));
-assert.equal(rows[0].children[1].textContent,'Unstaged edits');
-assert.equal(rows[0].children.at(-1).children[1].textContent,entries[0].source);
-assert(rows[0].children.at(-1).children[2].includes(entries[0].detail));
-assert.equal(rows[1].children.length,2);
+assert.deepStrictEqual(rows.map(row=>row.children[0].textContent),entries.slice(1).map(e=>e.path));
+const oldLocal=manual['local-paths'].children;
+assert(!manual['local-panel'].hidden);
+assert.equal(oldLocal[0].children[0].textContent,legacy.staged[0]);
+assert.equal(oldLocal[0].children[1].textContent,'Partially staged');
+assert.equal(oldLocal[1].children[0].textContent,entries[0].path);
+assert.equal(oldLocal[1].children[1].textContent,'Unstaged edits');
+assert.equal(oldLocal[1].children.at(-1).children[1].textContent,entries[0].source);
+assert(oldLocal[1].children.at(-1).children[2].includes(entries[0].detail));
+const additional=['docs/a.md','tests/other.py','newdir/a.py','newdir/b.py'].map(path=>({
+ ...entries[0],path,unstaged:true,untracked:path.startsWith('newdir/')
+}));
+const localMatches=[entries[0],...additional,entries[0],{...entries[0],path:legacy.staged[0]}];
+const current=render({...legacy,review_list:entries,worktree:true,partial:legacy.staged,local_matches:localMatches});
+assert(raw.indexOf('id="local-panel"')<raw.indexOf('id="review-header"'));
+assert.equal(current['local-count'].textContent,'6 paths');
+assert.deepStrictEqual(current['local-paths'].children.map(row=>row.children[0].textContent),
+ [legacy.staged[0],entries[0].path,...additional.map(e=>e.path)]);
+assert.equal(current['local-paths'].children.at(-1).children[1].textContent,'New · untracked');
+assert.deepStrictEqual(current['review-paths'].children.map(row=>row.children[0].textContent),
+ entries.slice(1).map(e=>e.path));
 const unchecked=render({...legacy,review_list:entries,worktree:false,partial:legacy.staged});
 assert(unchecked['worktree-status'].textContent.includes('not checked'));
+assert(unchecked['local-panel'].hidden);
+assert(render({...legacy,worktree:false,local_matches:localMatches})['local-panel'].hidden);
 assert.equal(unchecked.staged.children[0].children[0].children.length,1);
 assert.equal(unchecked['review-paths'].children[0].children.length,2);
 if(c){
@@ -139,10 +166,12 @@ if(c){
  fallback['budget-slider'].value=100;
  fallback['budget-slider'].oninput();
  assert.equal(fallback['engine-label'].textContent,'Classic · auto selection');
- const duplicate={...report,candidate,verdict:'review',worktree:true};
+ const duplicate={...report,candidate,verdict:'review',worktree:true,local_matches:undefined,partial:[]};
  const row={...entries[0],path:c.path};
  assert(render({...duplicate,review_list:[{...row,unstaged:false}]})['review-list'].hidden);
- assert(!render({...duplicate,review_list:[row]})['review-list'].hidden);
+ const overlapping=render({...duplicate,review_list:[row]});
+ assert(overlapping['review-list'].hidden);
+ assert(!overlapping['local-panel'].hidden);
  assert(!render({...duplicate,verdict:'abstain',review_list:[{...row,unstaged:false}]})['review-list'].hidden);
 }
 // Synthetic replay-only fixtures: ties are resolved by path, and nulls are

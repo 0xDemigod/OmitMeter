@@ -1,4 +1,3 @@
-/* OmitMeter — render the inert audit data, never inject repository strings as HTML. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -137,13 +136,59 @@
   if(!report.staged.length) list('staged',[],'No staged changes.');
   selectCandidate();
 
-  // Keep the manual ranking separate from the single-candidate warning policy.
-  // Position conveys rank without presenting a score as a probability.
+  const broken=report.missing?.warnings||[];
+  $('missing-panel').hidden=!broken.length;
+  for(const entry of broken) {
+    const row=document.createElement('li'), path=document.createElement('code');
+    path.textContent=entry.path;
+    const state=document.createElement('small');
+    state.textContent=entry.state;
+    const why=document.createElement('p'), importer=document.createElement('code');
+    importer.textContent=entry.importer+':'+entry.line;
+    why.append('Needed by ',importer,' · '+entry.detail);
+    row.append(path,state,why);
+    $('missing-paths').append(row);
+  }
+
+  const local=new Map();
+  for(const path of partial) {
+    local.set(path,{path,partial:true});
+  }
+  if(report.worktree) {
+    const matches=report.local_matches??(report.review_list||[]);
+    for(const entry of matches) {
+      if(entry.unstaged&&!local.has(entry.path)) local.set(entry.path,entry);
+    }
+  }
+  $('local-panel').hidden=!local.size;
+  if(local.size) {
+    put('local-count',local.size+' '+(local.size===1?'path':'paths'));
+    for(const entry of local.values()) {
+      const row=document.createElement('li'), path=document.createElement('code');
+      path.textContent=entry.path;
+      const state=document.createElement('small');
+      state.textContent=entry.partial?'Partially staged':entry.untracked?'New · untracked':'Unstaged edits';
+      row.append(path,state);
+      const why=document.createElement('p');
+      if(entry.partial) why.textContent='Additional edits to this staged path are not included.';
+      else {
+        const source=document.createElement('code');
+        source.textContent=entry.source;
+        why.append('From ',source,' · '+entry.detail);
+      }
+      row.append(why);
+      $('local-paths').append(row);
+    }
+  }
+  if((local.size||broken.length)&&report.verdict==='abstain') {
+    put('verdict','No historical warning issued');
+  }
+
   const manual=(report.review_list||[]).filter(entry=>
-    report.verdict!=='review' || entry.path!==c?.path || entry.unstaged
+    !local.has(entry.path)&&(report.verdict!=='review' || entry.path!==c?.path || entry.unstaged)
   );
   $('review-list').hidden=!Array.isArray(report.review_list)||!report.staged.length||
-    (!manual.length&&report.verdict==='review');
+    (!manual.length&&(report.verdict==='review'||local.size>0));
   if(!$('review-list').hidden) {
     put('worktree-status',report.worktree?'Unstaged changes checked':'Unstaged changes not checked');
     put('review-list-note',manual.length?
@@ -167,8 +212,6 @@
     }
   }
 
-  // Every column represents one of the source file's observed commits.
-  // The target marker appears only if that candidate changed in the same commit.
   const graph=$('timeline'), nodes=[];
   const timeline=(c?.timeline||[]).slice(-15);
   function svgEl(tag,attrs) {

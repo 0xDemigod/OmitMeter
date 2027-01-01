@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omitmeter"
-version = "1.1.0"
-description = "Local staged-file suggestions gated by chronological replay and an explicit alert budget"
+version = "1.2.0rc6"
+description = "Check staged imports for missing files and replay co-change history in Git"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT"

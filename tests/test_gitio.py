@@ -64,7 +64,6 @@ class GitIOTests(unittest.TestCase):
         ]
         self.assertEqual(read_repo(self.repo), (expected, ["dir/b", "new"]))
         self.assertEqual(read_repo(self.repo, 2), (expected[1:], ["dir/b", "new"]))
-        # From a nested directory, all repo paths remain root-relative.
         self.assertEqual(read_repo(self.repo / "dir"), (expected, ["dir/b", "new"]))
         self.assertEqual(tracked_paths(self.repo / "dir"), {"a", "new"})
         self.assertEqual((self.repo / ".git/index").read_bytes(), index)
@@ -72,7 +71,6 @@ class GitIOTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "--short=12", "HEAD").decode(), three)
 
     def test_non_utf8_git_path_bytes(self):
-        # APFS cannot create all byte sequences that can occur in a Linux checkout.
         blob = b"\0!0123456789ab\0\na\xff\0"
         event, = gitio._parse_log(blob)
         self.assertEqual(event["files"][0].encode("utf8", "surrogateescape"), b"a\xff")
