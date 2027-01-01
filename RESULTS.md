@@ -1,15 +1,17 @@
 # OmitMeter: staged import checks
 
-The macOS tests below compare the staged import check (before release packaging)
-with 1.2.0rc5 on CPython 3.15.2. The reference build is not a competing tool.
-"Automatic" means an automatic warning in any mode. "Manual" means the file
-only appeared in a list you have to ask for.
+The comparison is against OmitMeter 1.2.0rc5, not another tool. Both builds
+ran on macOS with CPython 3.15.2 before packaging.
+
+The [scorer](tools/compare_missing.py) runs four modes. A file counts as
+**automatic** if any mode warns about it, and **manual** if it only appears
+in a requested list. These are not default-command scores.
 
 ## Four blind sets
 
-Agents that had not seen the code wrote these cases from Python, Node and
-TypeScript rules. Each set was run once before anyone looked at a failure.
-That first run is the fair estimate. Later fixes used what it showed.
+Each row shows the first run, before anyone reviewed the failures or
+tuned the checker. The agents that built the fixtures used Python, Node
+and TypeScript rules without seeing OmitMeter’s source.
 
 | Set | Build | Automatic | Manual | Missed | Wrong file named | False alarms on quiet commits |
 |---|---|---:|---:|---:|---:|---:|
@@ -26,8 +28,8 @@ In set 1 the original scorer counted `src/utils/date.ts` in
 `js-rename-unchanged-caller` twice, once as automatic and once as manual.
 The table counts it once, as automatic. That leaves one manual-only result.
 
-Each first run used the build of that moment. Set 4 is closest to the final
-code. After it, one `--content` condition changed, and a review led to four
+The build changed between sets. Set 4 is closest to the final build.
+After it, one `--content` condition changed, and a review led to four
 fixes: deleted sources in packages with ignored build output, speed with many
 importers, malformed `workspaces`, and negated workspace globs. Set 4 leans
 towards monorepos and dependency files.
@@ -63,8 +65,8 @@ commits and 25 each from two small projects, for both builds.
 
 ## Deliberately hidden files
 
-Here one file of a real commit is hidden. These are not real mistakes, and
-most hidden files are not needed by any import.
+For each replay, the checker saw a real commit with one file left out.
+The omissions were deliberate, not mistakes by the original authors.
 
 | Hidden file, default mode | rc5 | New |
 |---|---:|---:|

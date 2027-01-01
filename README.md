@@ -1,8 +1,8 @@
 # OmitMeter
 
-`shop/cart.py` imports `shop/totals.py`. Both files are on your laptop. Only one is in the commit.
+You staged `shop/cart.py` but forgot `shop/totals.py`. The import works locally. A fresh checkout is missing the file.
 
-OmitMeter checks the Python, JavaScript and TypeScript imports you staged. When it spots a missing file, it points to the line that needs it.
+Run OmitMeter before you commit. It checks staged Python, JavaScript and TypeScript imports and points to the line that needs the missing file.
 
 ```text
 [untracked] 'shop/totals.py' needed by 'shop/cart.py' line 1: imports '.totals'
@@ -18,7 +18,7 @@ python3 ~/Downloads/omitmeter.py --check
 
 On Windows, use `py -3 "$HOME\Downloads\omitmeter.py" --check` in PowerShell. You need Python 3.9+ and Git 2.35+. No packages to install. It runs locally, leaves Git’s staging area alone and never runs your code.
 
-In the example above, check the contents of `shop/totals.py` first. If it belongs in the commit:
+If `shop/totals.py` belongs in the commit, stage it and check again:
 
 ```sh
 git add shop/totals.py
@@ -45,7 +45,7 @@ The import check works on your first commit. The history check looks for files t
 
 ## What this checks
 
-We hid one new file at a time in real commits. OmitMeter found **28 of 32** files referenced by imports and **0 of 55** without an import. A forgotten template or config file can slip through. Keep running your tests.
+In a replay of real commits with one new file hidden at a time, OmitMeter caught **28 of 32** missing files named by imports. It missed **all 55** that no import named. You still need tests for things like templates and config files.
 
 [Results and misses](RESULTS.md) · [Report a miss or false alarm](https://github.com/0xDemigod/OmitMeter/issues/new)
 

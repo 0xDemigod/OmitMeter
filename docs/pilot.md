@@ -38,4 +38,4 @@ Exit 1 means a warning (including history alerts); inspect it before staging any
 
 OmitMeter runs locally. It can miss dynamic imports and files named only in configuration. A warning can be wrong, so keep this check optional. [Try the synthetic example first.](try-it.md#new-module)
 
-Want to share what happened? A single example of a miss or false alarm helps. For a longer trial, include the number of checks, real catches, false alarms and misses. Use counts or a made-up example. Don’t post private code, paths, logs or commit IDs. [Report a finding](https://github.com/0xDemigod/OmitMeter/issues).
+[Report a miss or false alarm](https://github.com/0xDemigod/OmitMeter/issues/new) with a made-up example. If you kept a tally, include how many checks you ran, what they caught and what they missed. Leave out private code, paths, logs and commit IDs.

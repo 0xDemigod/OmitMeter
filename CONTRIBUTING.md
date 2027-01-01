@@ -8,7 +8,7 @@ Fork the repo, clone your fork and create a branch. Use Python 3.9+ and Git 2.35
 
 ## Keep the single-file build in sync
 
-Most people running the quick start download `standalone/omitmeter.py`. A dashboard change can work in the checkout and still be missing from that download. After changing the checker or dashboard, rebuild it from the repo root before running the tests:
+The quick start uses `standalone/omitmeter.py`. If you change the checker or dashboard, rebuild that file before running the tests. Otherwise the download still contains the old code:
 
 ```sh
 python3 tools/pack.py
