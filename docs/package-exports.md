@@ -15,9 +15,9 @@ The example creates a temporary repository with three files:
 
 Python can import the constant from the package without the new module. The
 demo runs both the working checkout and a separate copy of the proposed
-commit to prove it. OmitMeter's ordinary check suggests the untracked path;
-the additional initializer check stays quiet. The commit check reads the
-initializer on every run and stays quiet too.
+commit to prove it. The optional `--worktree --include-new` check suggests
+the untracked path; adding `--package-exports` suppresses that suggestion.
+The default commit check reads the initializer and stays quiet in both cases.
 
 ```sh
 python3 standalone/omitmeter.py /path/to/repo --worktree --include-new --package-exports --check

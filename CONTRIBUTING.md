@@ -4,18 +4,35 @@ Start with the [open issues](https://github.com/0xDemigod/OmitMeter/issues). If 
 
 ## Run it locally
 
-Fork the repo, clone your fork and create a branch. From the project root:
+Fork the repo, clone your fork and create a branch. Use Python 3.9+ and Git 2.35+. The runtime has no third-party dependencies.
+
+## Keep the single-file build in sync
+
+Most people running the quick start download `standalone/omitmeter.py`. A dashboard change can work in the checkout and still be missing from that download. After changing the checker or dashboard, rebuild it from the repo root before running the tests:
+
+```sh
+python3 tools/pack.py
+cp dist/omitmeter.py standalone/omitmeter.py
+```
+
+Include the updated `standalone/omitmeter.py` in your patch. Leave `dist/` out. If you changed the report, include the updated `docs/demo.html` too.
+
+## Test your changes
+
+From the project root:
 
 ```sh
 python3 omitmeter.py --demo
 python3 -m unittest discover -s tests -v
 ```
 
-Use Python 3.9+ and Git 2.35+. The runtime has no third-party dependencies. For changes to the report, regenerate the synthetic example and run the dashboard checks with Node 18+:
+For changes to the report, regenerate the synthetic example and run the dashboard checks with Node 18+. Use a fresh preview filename on reruns (the rebuild above creates `dist/`):
 
 ```sh
 python3 -c "import omitmeter as m; from pathlib import Path; Path('docs/demo.html').write_text(m.dashboard(m.review(*m.sample_history(), demo=True)), encoding='utf-8')"
 node tests/dashboard.cjs docs/demo.html
+python3 standalone/omitmeter.py --demo --html dist/preview.html
+node tests/dashboard.cjs dist/preview.html
 ```
 
 Open `docs/demo.html` in a browser too. Check the two gaps on the timeline and try a 5% alert budget. The saved verdict should not change.

@@ -130,13 +130,16 @@ cases include relative and absolute imports, aliases, a source root, and a
 working-tree edit made after staging. Controls include ignored files, invalid
 syntax, shadowed modules, names inside strings, and ambiguous package roots.
 
-To repeat this on the included build, use Python 3.10+ and Git:
+To repeat this earlier rc5 check with a saved rc5 executable, use Python
+3.10+ and Git:
 
 ```sh
-python3 tools/bench_new.py standalone/omitmeter.py > new-imports.csv
+python3 tools/bench_new.py /path/to/rc5.py > new-imports.csv
 ```
 
-The CSV records the digest of each supplied executable. These are constructed
+The script scores the optional worktree suggestions, not the current
+release candidate's separate automatic commit-check warnings. The CSV
+records the digest of each supplied executable. These are constructed
 cases, not an estimate of performance on a random repository. No other
 product was benchmarked.
 

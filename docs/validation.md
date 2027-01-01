@@ -29,8 +29,11 @@ masked trials. These results describe the fixture alone.
 4. Only now train on the complete commit. The tests verify that appending
    later commits cannot change earlier trials. No current tracked-file list
    is used to evaluate a past prediction.
-5. Apply the policy in the README to the entire observed window, then review
-   the current index. Only the current recommendation filters out vanished
+5. Apply the historical warning policy to the entire observed window: at
+   least 20 hidden-file trials and 10 predictions, more hits than the
+   popularity baseline, at least 60% correct among predictions, and an
+   intact alert rate at or below the selected budget. Then review the current
+   index. Only the current recommendation filters out vanished
    targets using today's tracked paths. Ranked combines pair strength and name
    evidence; classic uses conditional frequency, shared count and lift. Auto
    selects ranked unless it fails the gates and classic passes them. Each
