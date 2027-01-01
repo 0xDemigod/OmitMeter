@@ -2,183 +2,214 @@
 
 [![Tests on main](https://github.com/0xDemigod/OmitMeter/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/0xDemigod/OmitMeter/actions/workflows/test.yml?query=branch%3Amain)
 
-A read-only Git check for the other half of a change.
+The import works on your machine. The file it needs isn't in the commit.
 
-```console
-$ git add src/ledger.py
-$ omitmeter --worktree
-...
-  [unstaged change] 'tests/test_ledger.py' via 'src/ledger.py': matching source and test names
-```
-
-The test is sitting on disk. It isn't in the commit. OmitMeter points it out
-without staging it or listing every unrelated edit. [Try it in a disposable repo](docs/try-it.md).
-
-[![Synthetic ledger history: 13 paired edits and two exceptions](docs/preview.png)](https://0xdemigod.github.io/OmitMeter/)
-
-In the synthetic demo, the ledger and its test changed together 13 out of 15 times. In commits `3406893` and `88f3dac`, the ledger changed without its test. This might be the third time. OmitMeter shows the history and leaves the index alone.
-
-[Live demo](https://0xdemigod.github.io/OmitMeter/) · [Offline demo](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/docs/demo.html) · [Replay data](docs/validation.md#four-public-repository-sanity-checks) · [MIT](LICENSE)
-
-## Run it
-
-Python 3.9+, Git 2.35+. No runtime dependencies beyond those two.
+OmitMeter checks the Git index for missing Python, JavaScript and TypeScript
+dependencies. It runs locally, leaves the index alone and doesn't execute
+your project. Python 3.9+ and Git 2.35+. No runtime packages to install.
 
 ```sh
 git clone https://github.com/0xDemigod/OmitMeter.git
 cd OmitMeter
-python3 omitmeter.py --demo
+python3 standalone/omitmeter.py /path/to/your/repo --check
 ```
 
-For the interactive version, open `docs/demo.html` in your browser. If you skipped the clone, right-click **Offline demo** above and save it as `demo.html`. Click a gap in **Review** to see the commit. **Replay** shows each guess. **Policy** lets you change the alert budget without rewriting the verdict.
+Say you staged `shop/cart.py` with `from .totals import subtotal`, but left
+`shop/totals.py` untracked. Here's the part of the output that matters:
 
-## Field notes
-
-History is a weak signal for rare mistakes. Treat the results as review prompts,
-not a reason to block merges. In one [Django change](https://github.com/django/django/commit/70902908c728264f65df40f0aec8474cd7d672c8)
-the actual implementation was [added in the next commit](https://github.com/django/django/commit/244a5d0006cc831e35e87d2586bb3b6e9ec5926f).
-The new ranking flagged that path, but it still misses many others.
-
-[Check the history experiment](docs/validation.md#four-public-repository-sanity-checks).
-Local edits can’t be reconstructed from past commits. Use `--worktree` to check them directly.
-
-## Check a staged diff
-
-Stage the changes you intend to commit, then run from the OmitMeter folder:
-
-```sh
-python3 omitmeter.py /path/to/your/repo --worktree
-python3 omitmeter.py /path/to/your/repo --html report.html
+```text
+COMMIT CHECK
+  [untracked] 'shop/totals.py' needed by 'shop/cart.py' line 1: imports '.totals'
 ```
 
-OmitMeter reviews changes already staged in Git. It issues at most one automatic warning about a tracked path:
+Stage the file and run the check again. The warning disappears.
+[Reproduce it in a fresh repo](docs/try-it.md#new-module) · [Results and misses](RESULTS.md)
 
-- **REVIEW:** inspect the candidate and supporting history.
-- **ABSTAIN:** insufficient evidence, oversized patch or failed historical gate. This does not certify completeness.
-- **EMPTY:** no staged files.
+In a replay with one added file hidden per commit, the default check found
+**28 of 32** files that appeared in imports. It found **0 of 55** that didn't.
+These were simulated omissions, not 87.5% accuracy on arbitrary commits.
 
-For manual review, `--list` shows up to three related paths even when the automatic
-policy abstains. The JSON and HTML reports include that list by default. These
-suggestions do not affect the exit code. Scores order the list; they are not probabilities.
+## The commit check
 
-`--worktree` prioritizes related tracked files with unstaged changes, including
-deletions, and reports partially staged paths separately. Add `--include-new` for
-new files with matching names. This is not a full inventory: generic names,
-ambiguous matches and files outside the top three can be missed. Use `git status`
-to see everything. Review suggestions require 1–12 staged paths.
+For a normal repository check, OmitMeter compares staged imports against
+the files in the index and the ones on disk. It flags likely omissions.
+This import check needs no history, so it works on first commits. The default
+CLI also runs a separate historical review that can fail `--check`.
 
-The default mode reads only path metadata and commit IDs. With `--worktree`, Git
-can compare file contents locally; Python receives names only. Repositories
-with local clean/process filters are rejected in this mode. Repository ignore
-rules apply to new files. System and global Git configuration are disabled, so
-global excludes and filter settings can differ from your shell.
-
-OmitMeter runs locally. It does not modify the index, commits or source files, and needs no network or third-party runtime packages. HTML and JSON reports contain private paths and commit IDs; review before sharing.
-
-### CLI options
-
-| Option | Meaning |
+| Label | Meaning |
 |---|---|
-| `--worktree` | Show related unstaged changes and partially staged paths |
-| `--worktree --include-new` | Also consider new, non-ignored matching files |
-| `--list` | Print the manual shortlist, including unmodified paths |
-| `--ranked` / `--classic` | Pin one automatic warning engine |
-| `--demo` | Use built-in synthetic history |
-| `--limit 1000` | First-parent window, 1–5,000 commits (default 500) |
-| `--budget 0.05` | Maximum intact-control alert rate, 0–1 (default 0.10) |
-| `--html report.html` | Generate a self-contained offline report; never overwrite |
-| `--json` | Emit structured results and replay events |
-| `--check` | Exit 1 for REVIEW, 0 otherwise; errors exit 2 |
+| `[untracked]` | The imported file is not in Git. |
+| `[intent-to-add]` | You ran `git add -N`. The contents are not staged. |
+| `[unstaged]` | The missing name, or the fix for a broken import, is in an unstaged edit. |
+| `[broken]` | The commit deletes, renames or removes something that is still imported. |
 
-Default advisory mode exits 0 for REVIEW, ABSTAIN or EMPTY; errors exit 2. Use advisory mode first, before enabling `--check` to block anything.
+These warnings make `--check` exit 1. Lines marked `note` never do. They
+cover ignored files, symbolic links, imports guarded against import errors,
+names that several files or an installed package could supply, letter-case
+differences in committed files, relative imports that match nothing, and imports that were
+already missing in the last commit. Imports under `TYPE_CHECKING` count as
+normal imports: the program runs without them, but type checking fails.
 
-Install locally with `python3 -m pip install .` to use the `omitmeter` command, or run `python3 tools/pack.py` for the portable standalone script `dist/omitmeter.py`.
+It reads Python imports and JavaScript and TypeScript `import`, `export ... from`,
+`import()` and `require()`. It follows index files, a `.js` specifier to a
+`.ts` source, `paths` or `baseUrl` in `tsconfig.json`, `imports` in
+`package.json`, and npm, Yarn or pnpm workspaces. Unchanged files
+are read only when the commit removes something they might import.
+Unsupported staged files such as `.vue`, unreadable source blobs and
+unsupported callers of removed files can be listed as not checked. The
+commit check skips source blobs over 1 MiB and omits the unchanged-caller
+scan above 20,000 source files or 64 MiB of eligible blobs. Large Python
+dependency declarations (over 262,144 characters) are skipped too. Skips
+alone do not fail `--check`. An unmerged index makes `--check` exit 2; without
+`--check`, inspect the `Not run` message.
 
-## When OmitMeter stays quiet
+It can't see:
 
-Walk the first-parent history of `HEAD` from oldest to newest. Exclude commits with zero or more than 12 changed paths. After 20 eligible warm-up commits, each subsequent eligible commit is evaluated **before** learning from it:
+- computed imports (`import_module(name)`, `require(path)`), templates,
+  subprocess scripts, or directories added through `sys.path`
+- files named only in configuration: entry points, `main` or `bin` in
+  `package.json`, test setup files, bundler-only aliases
+- a `tsconfig.json` edit that drops an alias still in use, or a new
+  workspace package whose `package.json` is untracked too
+- the other branches of conditional exports, once one branch is committed
+- workspace globs with braces, such as `packages/{a,b}`
+- a deleted local module now supplied by a package with an unrelated name,
+  such as `PIL` from Pillow. This one is a false warning.
+- changed signatures, methods or types. `--content` covers a few of these.
 
-1. **Hidden-file trial:** from a multi-file commit, hide one deterministically selected path. Try to recover it. The baseline guesses the most frequently changed earlier path not already visible.
-2. **Intact control:** present the actual committed path set. Count any extra suggestion as an alert.
+A quiet result is not proof that the commit is complete.
 
-Both experiments are scored on the same chronological history. A candidate may produce a staged warning only if all historical gates pass:
+Untracked and ignored files are matched by path and never opened. Tracked
+working files are opened only to compare them with their staged version.
+Commit-check findings can include paths, line numbers, module names and
+imported names; they do not print source snippets.
 
-| Historical gate | Required |
-|---|---:|
-| Hidden-file trials | ≥ 20 |
-| Hidden-file guesses | ≥ 10 |
-| Correct hidden-file guesses | More than frequency baseline |
-| Correct / all hidden-file guesses | ≥ 60% |
-| Intact alerts / intact controls | ≤ alert budget |
-
-The CLI tries **ranked** first. Small, recent co-edits count more than old,
-wide changes. Files that change with many unrelated paths count less. Another
-staged file can reinforce a match, as can an unambiguous naming convention.
-The automatic candidate needs rank ≥ 0.50 and at least two co-edits, or one
-co-edit plus a matching name. Names alone only enter the manual list.
-
-If ranked fails the checks and **classic** passes, the CLI uses classic instead.
-It never combines automatic warnings. No fallback is triggered just because a
-particular guess is absent. Pin an engine for comparisons across history.
-For Python callers, `review()` follows the CLI; `analyze()` keeps its classic
-default for compatibility.
-
-Classic requires support ≥ 4, confidence ≥ 65%, and lift ≥ 1.2. For staged path A and potential companion B:
-
-- **Support:** number of eligible commits changing both A and B.
-- **Confidence:** support / commits changing A.
-- **Lift:** confidence / fraction of eligible commits changing B.
-
-Evidence includes up to five supporting commits and three counterexamples. These statistics describe association, not the probability that a file is missing.
-
-### Reproduce the synthetic demo
-
-On the built-in fixture, OmitMeter recovers **84/89 hidden paths**, compared with **2/89** for the frequency baseline. There are **8/100 intact alerts**. This is a regression fixture, not a real-world benchmark.
+**A different failure: a renamed function and an unstaged caller.** Run this from the extracted folder with
+Python 3.9+ and Git 2.35+:
 
 ```sh
-python3 omitmeter.py --demo --check                 # REVIEW, exit 1
-python3 omitmeter.py --demo --budget 0.05 --check   # ABSTAIN, exit 0
+python3 tools/demo.py
 ```
 
-Same history, different alert budget. The second run abstains because 8% exceeds 5% and classic also exceeds 5%.
+It creates and removes a tiny throwaway repo. It runs the working copy and
+the staged copy of the demo, verifies that only the second breaks, checks
+the warning and shows what happens after staging the missing file.
 
-## What the numbers miss
+## Optional checks
 
-Hidden paths are artificial omissions. Intact historical commits are not known to be complete, so their alert rate is **not a verified false-positive rate**. The qualification policy is evaluated on available history, not an independent future test set. Passing does not establish defect prevention or real-world omission recall. Renames, broad edits and changing team conventions can obscure relationships.
-
-Only current recommendations are restricted to currently tracked targets. Historical replay never filters using today's file list.
-
-If maintainers have confirmed real omissions, record the original commit's exact ID from the replay and its missing paths in `labels.json`:
-
-```json
-[{"id":"3406893cec","missing":["tests/test_ledger.py"]},
- {"id":"c59752f7a6","missing":[]}]
-```
-
-The example IDs and labels are from the synthetic demo. An empty list means a human confirmed that the commit was complete; leave unknowns unlabeled.
+[`--predict`](docs/predict.md) is experimental. It can reorder the
+manual shortlist and turn a suggestion into a warning. It's off by default.
 
 ```sh
-python3 omitmeter.py --demo --ranked --cases labels.json --json
-# For real labels, remove --demo and pass your repository path.
+python3 standalone/omitmeter.py /path/to/your/repo --content --list
 ```
 
-This checks raw historical suggestions against independent labels without training or tuning on them. See [validation and reproducibility](docs/validation.md).
+If it names a file, inspect it. Don't stage it blindly. The check is local
+and does not run the project. `--content` reads Git objects, not your working files.
+It does not stage, commit, push or install a hook. Reports can include file
+paths and commit IDs. Treat them as private.
+
+- Add `--json` for structured output or `--check` for exit status: 1 review
+  or a commit check warning, 0 no warning, 2 error. No warning does **not** mean correct.
+- The default run also includes a history-based review. The historical
+  replay budget only applies to that predictor. A source finding can be shown
+  even if history alone would stay quiet. Scores rank evidence, not probability.
+- For partially staged files use `--worktree`. Add `--include-new` for
+  untracked companions such as a matching test. This is separate from both
+  the commit check and the historical review. Git can inspect tracked files to see what's changed.
+  Import suggestions have `import_match: true` in JSON's `local_matches`.
+  Suggestions never change the exit status. Commit check warnings, in JSON's
+  `missing`, do.
+  The check is static: a conditional import can be unreachable, a package
+  can export a name itself, and a renamed script can look newly added.
+  Files marked with `git add -N` are not ordinary untracked files.
+- The commit check reads relevant indexed package initializers when it can
+resolve and read them. For the suggestions
+  from `--include-new`, if `from shop import rate` means a constant in `shop/__init__.py`, not
+  the new `shop/rate.py`, use `--worktree --include-new --package-exports`.
+  This lets OmitMeter read relevant package initializers from the index,
+  even if they didn't change. It checks both import lists against those
+  same indexed definitions. Only simple literals and plain function or
+  class definitions count. Imports, conditional code, or deletion in an
+  initializer leave the suggestion alone. Direct `import shop.rate` and
+  independent filename matches still count. It skips nonregular, binary,
+  non-UTF-8 or over-256-KiB initializers and falls back to the ordinary
+  import check if more than 32 indexed initializers would be needed.
+  [Run the package export demo](docs/package-exports.md). This mode
+  cannot be combined with the historical `--predict` switch.
+- To compare staged paths against your own recorded list, see
+  [checkpoints](docs/checkpoints.md). This checks paths, not file contents.
+- The [offline dashboard](docs/demo.html) illustrates the historical model
+  on sample data. The staged-source check is a CLI feature, not part of that demo.
+
+## Reading the result
+
+- **Commit check** lists imports the commit is likely to break, based on
+  the staged files, not history.
+- **Check** names the file behind the historical or `--content` warning.
+  Only this and the commit check can make `--check` exit 1.
+- **Manual review only** shows up to three other files. Ask for `--list`
+  to filter out weak history. A source edited alongside four other files
+  gives each a quarter vote; one such commit won't put all four in your
+  list. A focused pair gets a full vote. A file that changes just as
+  often without the source doesn't qualify on that pair alone.
+  A matching test name, a shared group of staged files or a surviving
+  reference in `--content` mode can still get a file onto the list.
+- **Explore**: use `--explore` instead of `--list` to see the top three
+  without that filter. This is useful on new repos with little history.
+  Neither flag changes the warning or exit code. For a focused JSON or
+  HTML report, include `--list` explicitly. Plain JSON, plain HTML and
+  `--worktree` keep their own review lists. Don't combine `--explore`
+  with `--worktree`.
+- **[already staged]** is a different problem. The file is in your commit
+  but can still refer to the old name, for example in a quoted return type.
+  Check the code rather than staging it again. These notes are advisory,
+  appear under `content.staged_conflicts` in JSON and do not change the exit code.
+  If a staged import is broken, the commit check reports that itself.
+
+For a quiet pre-commit check, leave out `--list` and `--predict`. For an oversized staged
+blob, content mode exits 2 instead of reporting a clean result. You can still
+run `--list` without `--content` to omit the extra content analysis. The commit check still runs.
+
+## What this checks
+
+Direct and qualified Python imports after a renamed or removed definition, some changed
+call signatures, and selected references to deleted files or stale metadata.
+The limits below apply to history and `--content`, not the commit check.
+The reviewer shows at most one automatic suggestion. It looks for a companion
+**outside** the staged paths. It can also flag stale Python imports and forward references in
+already staged files, but will not see fixes left in your working copy. Dynamic imports, runtime monkeypatching, custom source roots, complex aliases, optional
+dependencies and same-name exports can mislead it. Files with unrelated
+logic changes may give it nothing to go on. Keep your tests and type checker.
+
+Content mode accepts 1–12 staged paths. It examines selected UTF-8 regular
+files only, skips oversized candidate files, and rejects oversized eligible
+staged blobs. Limits: 256 KiB per blob, 32 MiB total, 20,000 eligible paths.
+Use a normal checkout, not a hook with an alternate index.
+
+## History replay
+
+[![Synthetic ledger history: 13 paired edits and two exceptions](docs/preview.png)](https://0xdemigod.github.io/OmitMeter/)
+
+[Live demo](https://0xdemigod.github.io/OmitMeter/) · [Offline demo](docs/demo.html) · [Replay method](docs/validation.md)
+
+The dashboard uses synthetic data. It illustrates how often the history
+model gets a prediction right and how often it raises an unnecessary alert.
+The import check runs in the CLI.
 
 ## Prior work
 
 The [eROSE project at Saarland University](https://www.st.cs.uni-saarland.de/softevo/erose/) used mined associations to recommend related software changes. Zimmermann, Weißgerber, Diehl and Zeller, [*Mining Version Histories to Guide Software Changes*](https://www.st.cs.uni-saarland.de/edu/softmine2007/Papers/zimmermann05a.pdf), IEEE Transactions on Software Engineering, 2005, investigated how mining earlier changes can help prevent incomplete changes. OmitMeter applies that established idea at file level with local chronological replay, an alert budget and automatic abstention.
 
-## Tests
+## Verify the build
 
 ```sh
-python3 -m unittest discover -s tests -v
+python3 tools/pack.py
+cmp dist/omitmeter.py standalone/omitmeter.py
+python3 -B -m unittest discover -s tests -q
 node tests/dashboard.cjs docs/demo.html
 ```
 
-Python integration tests create disposable repositories; the Node 18+ dashboard test uses a DOM stand-in, not a browser.
-
-## Feedback
-
-If a warning was useless, [open an issue](https://github.com/0xDemigod/OmitMeter/issues) with the history window, alert budget and anonymized counts. A tiny fake repo that reproduces the problem beats a screenshot of private code. Leave out private reports, paths and commit IDs.
-
-[MIT License](LICENSE)
+Node is only needed for the dashboard checks. The CLI uses the Python
+standard library and Git. The source and single-file builds use the same
+modules. MIT license.

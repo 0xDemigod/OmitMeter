@@ -29,6 +29,21 @@
           <p id="no-candidate" class="empty-note" hidden>No candidate</p>
         </aside>
         <article class="review-main">
+          <section class="local-panel" id="missing-panel" aria-labelledby="missing-title" hidden>
+            <div class="section-head">
+              <h2 id="missing-title">Broken in this commit</h2>
+            </div>
+            <p>Imports in the staged version that the commit cannot satisfy.</p>
+            <ul id="missing-paths"></ul>
+          </section>
+          <section class="local-panel" id="local-panel" aria-labelledby="local-title" hidden>
+            <div class="section-head">
+              <h2 id="local-title">Staging gaps</h2>
+              <span id="local-count"></span>
+            </div>
+            <p>These paths have changes outside the index. Inspect them before committing; related changes may belong in separate commits.</p>
+            <ul id="local-paths"></ul>
+          </section>
           <header id="review-header" class="review-header">
             <div class="verdict-line"><span class="pill" id="verdict-badge"></span><h2 id="verdict"></h2></div>
             <p class="reason" id="reason"></p>

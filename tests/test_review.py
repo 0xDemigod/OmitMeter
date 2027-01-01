@@ -38,7 +38,6 @@ class ReviewList(unittest.TestCase):
         self.git("commit", "-qm", "change")
 
     def report(self, *flags, cwd=None):
-        # Advisory rows, even with proven unstaged changes, must never exit 1.
         cmd = [sys.executable, om.__file__, "--json", "--check", *flags]
         proc = subprocess.run(cmd, cwd=cwd or self.repo, capture_output=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -108,8 +107,6 @@ class ReviewList(unittest.TestCase):
         self.assertEqual(len(visible), 3)
         self.assertTrue(visible.issubset(tests))
 
-        # Change a related file outside the shortlist. Only --worktree
-        # should detect this, and the boost must precede the top-three cut.
         outside = next(name for name in tests if name not in visible)
         self.edit(outside)
         self.assertEqual(self.report()["review_list"], rows)

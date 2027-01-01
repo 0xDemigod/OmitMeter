@@ -1,4 +1,3 @@
-/* OmitMeter workbench — intentionally uses the browser's native type and controls. */
 :root {
   color-scheme: dark;
   --canvas:#111216;
@@ -62,7 +61,6 @@ small,.small{font-size:11px;color:var(--muted)}
 dl,dd{margin:0}
 dt{color:var(--muted);font-size:11px}
 
-/* Window chrome */
 .masthead{
   height:52px;flex-shrink:0;display:flex;align-items:center;gap:22px;
   padding:0 20px;background:#18191d;border-bottom:1px solid #35343c;
@@ -116,7 +114,6 @@ footer{
   font-size:11px;color:var(--muted);min-height:31px;
 }
 
-/* Working area */
 main{
   min-width:0;flex:1;display:flex;flex-direction:column;
 }
@@ -182,6 +179,21 @@ main{
 }
 .pill[data-status="pass"]{color:var(--green);background:var(--green-soft);border-color:#3a6050}
 .pill[data-status="fail"]{color:var(--git-hot);background:var(--git-soft);border-color:#7b3846}
+.local-panel{
+  min-width:0;margin:0 0 18px;padding:12px 14px 5px;
+  border:1px solid var(--line);border-left:3px solid var(--git);border-radius:3px;
+  background:#16171c;
+}
+.local-panel .section-head{gap:4px 12px;margin-bottom:4px}
+#local-title,#missing-title{font:600 16px/1.35 var(--mono);letter-spacing:-.03em}
+#local-count{color:var(--quiet);font:11px/1.4 var(--mono)}
+.local-panel p{font-size:12px;overflow-wrap:anywhere}
+#local-paths,#missing-paths{list-style:none;padding:0;margin:10px 0 0}
+#local-paths li,#missing-paths li{border-top:1px solid var(--line);padding:9px 0}
+#local-paths li>code,#missing-paths li>code{font-weight:600;overflow-wrap:anywhere}
+#local-paths small,#missing-paths small{display:inline-block;margin-left:10px;color:var(--green)}
+#local-paths p,#missing-paths p{margin-top:2px}
+#local-paths p code,#missing-paths p code{color:var(--blue)}
 .review-list{margin-bottom:18px;padding-bottom:13px;border-bottom:1px solid var(--line)}
 .review-list .section-head{gap:4px 12px;margin-bottom:4px}
 #review-list-title{font:600 16px/1.35 var(--mono);letter-spacing:-.03em}
@@ -213,7 +225,6 @@ main{
 .candidate-stats dd{font:650 20px/1.2 var(--sans);letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin:5px 0 0}
 #confidence{color:var(--git-hot)}
 
-/* Real history on a two-lane strip. No chart library. */
 .history-panel{
   margin:22px 0 16px;
   min-width:0;
@@ -294,7 +305,6 @@ main{
 }
 #evidence code{color:var(--git-hot);border-color:#63343e;background:#2b1d24}
 
-/* Replay and policy are sibling tabs, not separate marketing cards. */
 #replay,#summary{
   padding:23px clamp(16px,3vw,36px);
   max-width:1420px;width:100%;align-self:center;
@@ -448,7 +458,6 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 
-/* Actual file rows and graph columns share their hit targets with the UI. */
 .file-sidebar #staged li{display:block;padding:0;border-bottom:0}
 .file-sidebar #staged li::before{display:none}
 .file-sidebar #staged li:not(:has(button)){padding:8px 14px;color:var(--quiet);font-family:var(--sans)}
@@ -524,7 +533,6 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   .graph-layout .timeline-labels{padding-left:7px;padding-right:2px;font-size:10px}
 }
 
-/* Primary review starts with the actual unstaged path and observed evidence. */
 #candidate-path{font-size:clamp(17px,2.1vw,22px);font-weight:600;letter-spacing:-.03em}
 #candidate-note{color:var(--text);font-size:13px;font-weight:560;margin:8px 0 0}
 .source-line{margin:8px 0 0}
@@ -543,7 +551,6 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
 .candidate-stats dd{font:600 12px/1.35 var(--mono);letter-spacing:0;margin:0;color:var(--muted)}
 .history-panel{padding-top:15px;margin-top:18px;border-top:1px solid var(--line)}
 
-/* Red registration, restrained CRT grain; no effects across the work surface. */
 .brand{display:inline-flex;align-items:center;width:178px;max-width:100%;flex:none}
 .brand .om-wordmark{display:block;width:178px;max-width:100%;height:auto;overflow:visible}
 .masthead{

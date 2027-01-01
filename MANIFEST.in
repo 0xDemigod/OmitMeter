@@ -1,4 +1,6 @@
-include LICENSE gitio.py conventions.py pairs.py dashboard.html dashboard.js style.css tools/pack.py
+include LICENSE commitcheck.py pyimports.py jsimports.py patterns.py neighbors.py contextio.py terms.py evidence.py intent.py gitio.py conventions.py pairs.py dashboard.html dashboard.js style.css
 recursive-include docs *.md *.png
 recursive-include tests *.py *.cjs
 include docs/demo.html
+include RESULTS.md standalone/omitmeter.py
+recursive-include tools *.py

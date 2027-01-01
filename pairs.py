@@ -20,7 +20,6 @@ class Index:
             return
         self.total += 1
         self.freq.update(files)
-        # A two-file edit is better evidence than a pair in a sweeping change.
         weight = sqrt(2 / len(files))
         for source, target in combinations(files, 2):
             neighbors = self.edges[source]
@@ -33,16 +32,10 @@ class Index:
 
     def _score(self, source, target, edge):
         count, focus, last = edge
-        # How often does source predict target? In the reverse direction, a
-        # low rate suggests target is a hub shared by many unrelated changes.
         forward = count / self.freq[source]
         reverse = count / self.freq[target]
         association = sqrt(forward) * reverse ** (1 / 3)
-        # Penalize targets seen in many other commits. Smooth over the first
-        # twenty events so small repositories don't look full of hubs.
         specificity = 1 - (self.freq[target] - count) / (self.total + 20)
-        # A single focused edit contributes at most 1/2, two 3/4, three 7/8.
-        # Older pairs fade gradually: a gap of 500 edits costs about 16%.
         evidence = (1 - .5 ** count) * focus / count
         freshness = 2 ** (-(self.total - last) / 2000)
         return association * evidence * freshness * specificity
@@ -66,8 +59,6 @@ class Index:
             score, source, count = matches[0]
             detail = f"{count}/{self.freq[source]} edits also changed this file"
             if len(matches) > 1:
-                # A second anchor can corroborate an association, but anchors
-                # often come from one commit. Never count them as independent.
                 score += (1 - score) * matches[1][0] / 2
                 detail += f"; linked to {len(matches)} staged files"
             ranked.append(dict(path=target, source=source, score=round(score, 6),
