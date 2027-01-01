@@ -125,6 +125,8 @@ class ContextTests(unittest.TestCase):
         self.write("src/core.py", b"changed")
         self.git("add", "src/core.py")
         oid = self.git("rev-parse", ":src/core.py").strip().decode()
-        (self.repo / ".git/objects" / oid[:2] / oid[2:]).unlink()
+        path = self.repo / ".git/objects" / oid[:2] / oid[2:]
+        path.chmod(0o600)
+        path.unlink()
         with self.assertRaisesRegex(ValueError, "blob"):
             self.read()

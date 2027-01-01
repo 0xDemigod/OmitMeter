@@ -93,10 +93,16 @@ if(report.demo){
   assert.equal(fields.review.dataset.verdict,report.verdict);
  }
 }
+// Warnings of the commit check in this report must be on the page, and nothing else.
+const broken=report.missing?.warnings||[];
+assert.equal(fields['missing-panel'].hidden,!broken.length);
+assert.deepStrictEqual(fields['missing-paths'].children.map(row=>row.children[0].textContent),broken.map(w=>w.path));
+// A manual list must survive abstention without changing the saved verdict.
 const legacy={...report,verdict:'abstain',candidate:null,staged:['src/a.py']};
 delete legacy.review_list;
 delete legacy.worktree;
 delete legacy.local_matches;
+delete legacy.missing; // Older reports have no commit check.
 assert(render(legacy)['review-list'].hidden);
 assert(render(legacy)['local-panel'].hidden);
 assert(render(legacy)['missing-panel'].hidden);
@@ -128,6 +134,7 @@ assert.equal(oldLocal[1].children[0].textContent,entries[0].path);
 assert.equal(oldLocal[1].children[1].textContent,'Unstaged edits');
 assert.equal(oldLocal[1].children.at(-1).children[1].textContent,entries[0].source);
 assert(oldLocal[1].children.at(-1).children[2].includes(entries[0].detail));
+// Local evidence is not capped, even when review_list was truncated to three.
 const additional=['docs/a.md','tests/other.py','newdir/a.py','newdir/b.py'].map(path=>({
  ...entries[0],path,unstaged:true,untracked:path.startsWith('newdir/')
 }));

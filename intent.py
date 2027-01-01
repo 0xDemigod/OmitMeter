@@ -86,6 +86,7 @@ def capture(repo, filename):
                       _git_path(root, "--git-common-dir")):
         if resolved == directory or directory in resolved.parents:
             raise ValueError("Choose a snapshot path outside Git's internal files.")
+    # Avoid recreating a deliberately deleted source file as a checkpoint.
     if root in resolved.parents:
         relative = resolved.relative_to(root).as_posix()
         if relative in tracked_paths(root) | expected:

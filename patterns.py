@@ -22,10 +22,12 @@ class Index:
         best = {}
         for source in sorted(staged):
             votes = defaultdict(float)
+            # One empty observation prevents a single match from warning.
             total = 1.0
             for age, group in enumerate(reversed(self.history.get(source, ()))):
                 coverage = len(group & staged) / len(staged)
                 weight = 2 ** (-age / 5) * coverage ** 2
+                # An intact match is evidence against any missing companion.
                 total += weight
                 rest = group - staged
                 if rest:
@@ -52,6 +54,7 @@ def replay(groups, trials):
     """Replay the same masks as RC5, without seeing current inventory or labels."""
     index = Index()
     metrics = dict(trials=0, controls=0, attempts=0, hits=0, alarms=0, baseline_hits=0)
+    # RC5 supplies one trial per eligible event after warmup, in order.
     warmup = len(groups) - len(trials)
     for pos, (commit, files) in enumerate(groups):
         if pos >= warmup:
@@ -67,6 +70,7 @@ def replay(groups, trials):
                 if guess is not None:
                     metrics["attempts"] += 1
                     metrics["hits"] += guess == hidden
+                    # Compare selective guesses against popularity on the same attempts.
                     metrics["baseline_hits"] += trial["baseline"] == hidden
         index.learn(files)
     return index, metrics
@@ -90,6 +94,7 @@ def apply(report, groups, policy):
         row["pattern_score"] = round(score, 6)
         row["pattern_source"] = source
         row["priority"] = round((row["score"] + 3 * score) / 4, 6)
+    # Preserve ties and any existing review. Strong content alerts stay first.
     rows.sort(key=lambda r: -r["priority"])
     if (failures or report["qualified"]
             or index.winner(ranked) != rows[0]["path"]):
@@ -100,6 +105,7 @@ def apply(report, groups, policy):
     support = sum(path in group for group in recent)
     reason = (f"Recent pattern: {support}/{len(recent)} edits to the staged path "
               "also changed this file.")
+    # The strongest recent anchor need not be the source of the original match.
     candidate = dict(path=path, source=source, score=row["pattern_score"],
                      support=support, seen=len(recent), detail=reason)
     report.update(engine="patterns", verdict="review", candidate=candidate, reason=reason)

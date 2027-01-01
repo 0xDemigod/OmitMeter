@@ -10,7 +10,21 @@ _MAX_LIMIT = 5000
 _ID = re.compile(rb"![0-9a-f]{12,64}\Z")
 
 
+def _git_program(search=None):
+    """What to start as Git. Windows would prefer a git.exe in the current folder, which can be the repository."""
+    if search is None and os.name != "nt":
+        return "git"
+    for folder in (os.environ.get("PATH", "") if search is None else search).split(os.pathsep):
+        path = os.path.join(folder.strip('"'), "git.exe")
+        if os.path.isabs(path) and os.path.isfile(path):
+            return path
+    raise ValueError("Git is not installed or is not on PATH.")
+
+
 def _git(repo, *args, check=True):
+    # Explicit -C means inherited GIT_DIR, GIT_INDEX_FILE, etc. must not redirect
+    # us to a different repository. Prevent lazy fetching, prompts, optional
+    # index writes, replacement objects, hooks and external diff/filter drivers.
     env = {k: v for k, v in os.environ.items()
            if not k.upper().startswith("GIT_")}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1",
@@ -18,7 +32,7 @@ def _git(repo, *args, check=True):
                GIT_PROTOCOL_FROM_USER="0", GIT_NO_REPLACE_OBJECTS="1",
                GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                LC_ALL="C")
-    cmd = ["git", "-C", str(repo), "--no-pager",
+    cmd = [_git_program(), "-C", str(repo), "--no-pager",
            "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull,
            "-c", "submodule.recurse=false", *args]
     try:
@@ -69,6 +83,7 @@ def _parse_log(raw):
             raise ValueError("Invalid commit ID in Git log.")
         if sep and (not body.startswith(b"\n") or len(body) == 1):
             raise ValueError("Bad Git record separator.")
+        # Git supplies one LF. A second LF belongs to the first path.
         events.append({"id": marker[1:].decode("ascii"), "files": _paths(body[1:])})
     return events
 
@@ -88,6 +103,7 @@ def _head(repo):
         if not re.fullmatch(rb"[0-9a-f]{40}|[0-9a-f]{64}", oid):
             raise ValueError("Malformed Git HEAD.")
         return [oid.decode("ascii")]
+    # Only an unborn branch is allowed to have no parent for the index diff.
     status, ref = _git(repo, "symbolic-ref", "-q", "HEAD", check=False)
     if status == 0 and ref.startswith(b"refs/heads/"):
         name = os.fsdecode(ref.rstrip(b"\n"))
@@ -128,12 +144,17 @@ def unstaged_paths(repo):
     submodules or report untracked files.
     """
     repo = _worktree(repo)
+    # Even ls-files -m can run a clean filter to check a touched file.
+    # Disabling the filter would compare raw bytes against the filtered index
+    # and wrongly flag clean files, so decline worktree mode instead.
     status, _ = _git(repo, "config", "--includes", "--name-only", "--get-regexp",
                      r"^filter\..*\.(clean|process)$", check=False)
     if status == 0:
         raise ValueError("Local Git filters configured; run without --worktree.")
     if status != 1:
         raise ValueError("Could not check the repository for Git filters.")
+    # Unlike git diff, ls-files -m checks for stat-only changes without
+    # refreshing the on-disk index. Missing paths also count as modified.
     _, changed = _git(repo, "ls-files", "--modified", "-z", "--full-name", "--", ":/")
     return set(_paths(changed.removesuffix(b"\0")))
 
@@ -142,7 +163,7 @@ def _excludes(repo):
     """The user's global ignore file, which _git's clean config would hide."""
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     try:
-        done = subprocess.run(["git", "-C", str(repo), "config", "--path", "--get", "core.excludesFile"],
+        done = subprocess.run([_git_program(), "-C", str(repo), "config", "--path", "--get", "core.excludesFile"],
                               env=env, capture_output=True, timeout=60)
     except (OSError, subprocess.TimeoutExpired) as err:
         raise ValueError("Could not read the Git ignore settings.") from err

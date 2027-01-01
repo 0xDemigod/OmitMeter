@@ -52,6 +52,8 @@ class NeighborsTests(unittest.TestCase):
         self.assertEqual(top["path"], "companion")
         self.assertEqual(top["context_support"], 1)
         self.assertFalse(top["high_confidence"])
+        # The same earlier commit must not count twice simply because both
+        # of its anchors are visible or listed twice.
         self.assertEqual(rows, model.rank(["alpha", "beta", "alpha"],
                                          {"companion", "other-b", "other-a"}))
         model.learn({"id": "repeat", "files": ["alpha", "beta", "companion"]})
@@ -73,6 +75,7 @@ class NeighborsTests(unittest.TestCase):
         self.assertEqual(row["name_strength"], .78)
         self.assertEqual(row["support"], 0)
         self.assertIsNone(model.recommend([source], {source, test}))
+        # A named companion with an actual co-edit ranks ahead of other files.
         model = index([("unrelated",)] * 20 + [(source, "README.md"), (source, test)])
         rows = model.rank([source], {source, test, "README.md"})
         self.assertEqual(rows[0]["path"], test)

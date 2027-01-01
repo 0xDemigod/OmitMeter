@@ -89,5 +89,6 @@ class ConventionTests(unittest.TestCase):
         self.assertEqual(len(rank([], staged, tracked, limit=None)), 12)
         self.assertEqual(rank([], staged, tracked, limit=1), result[:1])
         self.assertEqual(result, rank([], staged[::-1], build_index(tracked)))
+        # Buckets above the cap must abstain, not silently prefer first seen.
         tracked = {f"sub{i}/tests/test_file.py" for i in range(1000)}
         self.assertEqual(rank([], ["sub10/file.py"], tracked), [])

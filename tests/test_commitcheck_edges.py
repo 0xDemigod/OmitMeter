@@ -2,12 +2,24 @@ from pathlib import Path
 import sys
 import time
 import unittest
+from unittest import mock
 
 from test_commitcheck import CommitCheckTests, TOTALS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import commitcheck
 import jsimports
 import pyimports
+import supply
+
+
+def link_folder(test, name, target):
+    try:
+        (test.root / name).symlink_to(target, target_is_directory=True)
+    except OSError as error:
+        if getattr(error, "winerror", None) != 1314:
+            raise
+        test.skipTest("this Windows account may not create symbolic links")
 
 
 class StillWorksTests(CommitCheckTests):
@@ -124,7 +136,7 @@ class StillWorksTests(CommitCheckTests):
     def test_untracked_file_named_like_a_folder_of_an_installed_package(self):
         self.stage({"app.py": "import numpy\nimport docker.errors\n"})
         self.write({"lib": "text\n", "docker": "#!/bin/sh\n", "real/a.py": ""})
-        (self.root / "src").symlink_to("real")
+        link_folder(self, "src", "real")
         self.assertEqual((self.warnings(), self.notes()), ([], []))
 
     def test_attribute_set_on_a_module_with_an_unstaged_edit(self):
@@ -278,6 +290,27 @@ class StillWorksTests(CommitCheckTests):
         self.write({"packages/fmt/dist/index.js": "export const a = 1;\n"})
         self.assertEqual((self.warnings(), self.notes()), ([], []))
 
+    def test_import_with_a_query(self):
+        for query in ("worker", "raw", "url"):
+            self.setUp()
+            self.commit({"src/hash.ts": "export default function hash(s) { return s.length; }\n", "src/app.ts": "import hash from './hash';\n"})
+            self.stage({"src/hash.ts": "self.onmessage = (e) => self.postMessage(e.data);\n",
+                        "src/app.ts": f"import Hash from './hash?{query}';\nnew Hash().start();\n"})
+            self.quiet()
+
+    def test_file_renamed_in_letter_case_only(self):
+        if not Path(str(self.root).upper()).exists():
+            self.skipTest("this file system tells letter case apart")
+        for old, new, name, source in (("lib/Cart.js", "lib/cart.js", "app.js", "import './lib/cart';\n"),
+                                       ("lib/Cart.py", "lib/cart.py", "app.py", "from lib.cart import total\n")):
+            with self.subTest(name=name):
+                self.setUp()
+                self.commit({"lib/__init__.py": "", old: "total = 1\n"})
+                (self.root / old).rename(self.root / new)
+                self.stage({name: source})
+                self.quiet()
+                self.assertEqual(self.notes(), [(old, "case")])
+
     def test_vendored_module_replaced_by_a_longer_distribution_name(self):
         self.commit({"yaml.py": "x = 1\n", "app.py": "import yaml\n"})
         self.git("rm", "-q", "yaml.py")
@@ -338,7 +371,9 @@ class BrokenCallerTests(CommitCheckTests):
         self.stage({"lib/a.py": "from other.m import a\nfrom other.n import b\n"})
         self.write({"other/n.py": "b = 1\n"})
         blob = self.git("rev-parse", ":other/m.py").decode().strip()
-        (self.root / ".git/objects" / blob[:2] / blob[2:]).unlink()
+        path = self.root / ".git/objects" / blob[:2] / blob[2:]
+        path.chmod(0o600)
+        path.unlink()
         found = self.report()
         self.assertEqual([w["path"] for w in found["warnings"]], ["other/n.py"])
         self.assertIn("other/m.py", [row["path"] for row in found["skipped"]])
@@ -490,7 +525,7 @@ class ForgottenFileTests(CommitCheckTests):
     def test_untracked_directory_link_is_a_note(self):
         self.stage({"app.py": "from ln.q import b\n"})
         self.write({"real/q.py": "b = 1\n"})
-        (self.root / "ln").symlink_to("real")
+        link_folder(self, "ln", "real")
         self.assertEqual(self.warnings(), [])
         self.assertEqual(self.notes(), [("ln", "link")])
 
@@ -533,6 +568,56 @@ class NotCheckedTests(CommitCheckTests):
         self.write({"t.ts": "", "t.js": ""})
         row, = self.report()["notes"]
         self.assertIn("t.js", row["detail"])
+
+
+class SearchCostTests(CommitCheckTests):
+    def test_modules_that_give_away_each_others_names(self):
+        for suffix, line, use in ((".py", "from .m%d import *\n", "from shop.m0 import nothing\n"),
+                                  (".js", "export * from './m%d.js';\n", "import { nothing } from './shop/m0.js';\n")):
+            with self.subTest(suffix=suffix):
+                self.setUp()
+                modules = {f"shop/m{i}{suffix}": "".join(line % j for j in range(9) if j != i) for i in range(9)}
+                self.commit({"shop/__init__.py": "", **modules})
+                self.stage({"run" + suffix: use, "shop/m3" + suffix: modules["shop/m3" + suffix] + "\n"})
+                with mock.patch.object(commitcheck._Check, "star_target", autospec=True,
+                                       side_effect=commitcheck._Check.star_target) as follow:
+                    commitcheck.check(self.root)
+                self.assertLess(follow.call_count, 1000)
+
+    def test_class_that_many_files_use(self):
+        for suffix, before, use in ((".py", "class Cart:\n    pass\n", "from shop import base\n\nbase.Cart()\n"),
+                                    (".ts", "export default { Cart: 1 };\n", "import base from '../shop/base';\nbase.Cart;\n")):
+            with self.subTest(suffix=suffix):
+                self.setUp()
+                self.commit({"shop/__init__.py": "", "shop/base" + suffix: before, **{f"app/c{i}{suffix}": use for i in range(40)}})
+                self.stage({"shop/base" + suffix: before.replace("Cart", "Basket")})
+                with mock.patch.object(supply.re, "compile", wraps=supply.re.compile) as compiled:
+                    self.assertEqual(len(commitcheck.check(self.root)["warnings"]), 40)
+                self.assertLess(sum("Cart" in call.args[0] for call in compiled.call_args_list), 10)
+
+    def test_many_data_files(self):
+        names = [f"table{i}.csv" for i in range(60)]
+        source = "from pathlib import Path\n\nHERE = Path(__file__).parent\n" + "".join(f"(HERE / '{name}').read_text()\n" for name in names)
+        self.commit({"make.py": "from pathlib import Path\n\nPath(__file__).with_name('table7.csv').write_text('x')\n"})
+        self.stage({"load.py": source})
+        self.write(dict.fromkeys(names, "x\n"))
+        with mock.patch.object(supply, "_git", wraps=supply._git) as git:
+            report = commitcheck.check(self.root)
+        self.assertEqual(len(report["warnings"]), 59)
+        self.assertEqual([(note["path"], note["state"]) for note in report["notes"]], [("table7.csv", "ambiguous")])
+        self.assertLess(git.call_count, 10)
+
+    def test_long_line_of_imports_in_an_unchanged_component(self):
+        self.commit({"src/Button.ts": "export const a = 1;\n", "src/Page.vue": "<script>" + "import " * 60_000 + "</script>\n"})
+        self.git("rm", "-q", "src/Button.ts")
+        started = time.process_time()
+        commitcheck.check(self.root)
+        self.assertLess(time.process_time() - started, 10)
+
+    def test_removed_picture_with_a_short_name(self):
+        self.commit({"1.png": "x\n", "2.png": "x\n", "show.js": "draw('1.png');\n", **{f"m{i}.js": "f(1);\n" for i in range(5)}})
+        self.git("rm", "-q", "1.png")
+        self.assertEqual(commitcheck.check(self.root)["checked"], 1)
 
 
 class LexerCostTests(unittest.TestCase):

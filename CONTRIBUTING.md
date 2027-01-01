@@ -8,14 +8,16 @@ Fork the repo, clone your fork and create a branch. Use Python 3.9+ and Git 2.35
 
 ## Keep the single-file build in sync
 
-The quick start uses `standalone/omitmeter.py`. If you change the checker or dashboard, rebuild that file before running the tests. Otherwise the download still contains the old code:
+The quick start uses `standalone/omitmeter.py`. After changing the checker or dashboard, or updating your branch from `main`, rebuild the single-file version before running the tests. Otherwise the download can still contain the old code:
 
 ```sh
 python3 tools/pack.py
-cp dist/omitmeter.py standalone/omitmeter.py
+python3 -c "from shutil import copyfile; copyfile('dist/omitmeter.py', 'standalone/omitmeter.py')"
+python3 -m unittest discover -s tests -p test_bundle.py -v
+git add standalone/omitmeter.py
 ```
 
-Include the updated `standalone/omitmeter.py` in your patch. Leave `dist/` out. If you changed the report, include the updated `docs/demo.html` too.
+On Windows use `python` instead of `python3`. Include the updated `standalone/omitmeter.py` in your patch. Leave `dist/` out. If you changed the report, include the updated `docs/demo.html` too.
 
 ## Test your changes
 

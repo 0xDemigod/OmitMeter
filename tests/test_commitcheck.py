@@ -25,7 +25,8 @@ class CommitCheckTests(unittest.TestCase):
     def git(self, *args):
         return subprocess.check_output(
             ["git", "-C", str(self.root), "-c", "user.name=Test",
-             "-c", "user.email=t@example.test", *args], env=self.env)
+             "-c", "user.email=t@example.test", "-c", "maintenance.auto=false",
+             "-c", "gc.auto=0", *args], env=self.env)
 
     def write(self, files):
         for name, text in files.items():

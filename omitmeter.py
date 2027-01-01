@@ -19,8 +19,18 @@ import intent
 import pairs
 import neighbors
 import patterns
+# commitcheck uses the next ones. tools/pack.py needs them listed here.
+import needs
 import pyimports
 import jsimports
+import pyrefs
+import pymembers
+import jsrefs
+import jsmembers
+import manifests
+import supply
+import pages
+import references
 import commitcheck
 
 ASSETS = None
@@ -41,6 +51,8 @@ class History:
     def learn(self, commit, paths):
         self.total += 1
         self.freq.update(paths)
+        # Only the updated paths can move up. A masked patch hides at most
+        # 11 names from the baseline, so a 12-entry leaderboard is sufficient.
         self.leaders = sorted(set(self.leaders).union(paths),
                               key=lambda path: (-self.freq[path], path))[:MAX_PATHS]
         for path in paths:
@@ -49,6 +61,8 @@ class History:
             self.pairs[source][target] += 1
             if self.pairs[source][target] >= 4:
                 self.usual[source].add(target)
+        # A pair can gain confidence only when both paths change. Prune
+        # declining pairs here, then reconsider them on their next co-edit.
         for source in paths:
             self.usual[source] = {
                 path for path in self.usual[source]
@@ -93,6 +107,8 @@ class History:
 
 
 def _strong_local(row):
+    # A busy project's nearby files are often edited for unrelated reasons.
+    # Do not put weak historical associations in the main staging panel.
     return row["unstaged"] and (row.get("name_match") or row["score"] >= .50)
 
 
@@ -121,6 +137,8 @@ class Companions:
             by_path.setdefault(match["path"], match)
         ranked = []
         if automatic:
+            # One-off neighbors of busy files can dominate the replay cost.
+            # Only a name match or a repeated edge can pass the support rule.
             possible = set(by_path)
             for source in staged:
                 possible.update(self.pairs.repeated.get(source, ()))
@@ -130,6 +148,7 @@ class Companions:
             match = by_path.pop(target, None)
             score = pair["score"]
             if match:
+                # The two signals are correlated. Never interpret rank as odds.
                 score += .6 * match["score"] * (1 - score)
                 if pair["source"] == match["source"]:
                     pair["detail"] += "; " + match["detail"]
@@ -138,8 +157,12 @@ class Companions:
             support = self.pairs.edges[pair["source"]][target][0]
             if automatic and (score < .50 or (support < 2 and not match)):
                 continue
+            # A single scaffolding commit doesn't make unrelated local edits
+            # companions. Require a second observation or independent names.
             local_change = dirty is not None and target in dirty
             if dirty is not None and not match and support < 2:
+                # A single *two-file* change still carries evidence if both
+                # files are currently being edited. Ignore wider scaffolds.
                 if not local_change or self.pairs.edges[pair["source"]][target][1] < 1:
                     continue
             if local_change:
@@ -217,6 +240,7 @@ def analyze(events, staged, budget=0.1, demo=False, tracked=None, *, ranked=Fals
             row = dict(id=sha, files=files, hidden=None, guess=None,
                        baseline=None, alarm=predictor.predict(files))
             if len(files) > 1:
+                # The commit ID determines only which file to hide, never model inputs.
                 sample = int.from_bytes(hashlib.sha256(sha.encode()).digest()[:8], "big")
                 hidden = files[sample % len(files)]
                 visible = set(files) - {hidden}
@@ -265,6 +289,8 @@ def review(events, staged, budget=.10, demo=False, tracked=None, *, dirty=None, 
     report = analyze(events, staged, budget, demo, tracked, ranked=engine != "classic", dirty=dirty)
     report["selection"] = engine
     if engine == "auto" and not report["qualified"]:
+        # Do not throw away a qualified legacy model on repositories where the
+        # new one is too noisy. Never combine warnings from different engines.
         legacy = analyze(events, staged, budget, demo, tracked, dirty=dirty)
         if legacy["qualified"]:
             legacy["selection"] = engine
@@ -332,6 +358,7 @@ def dashboard(report):
     marker = 'id="report">null</script>'
     if marker not in page:
         raise ValueError("Report template is missing its data slot.")
+    # No label data in the HTML. Treat repository names as untrusted display text.
     data = {k:v for k,v in report.items() if k != "cases"}
     payload = json.dumps(data, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
     return page.replace(marker, 'id="report">'+payload+'</script>')
@@ -437,6 +464,7 @@ def check_content(repo, events, report, tracked):
         raise ValueError("--content requires between 1 and 12 staged paths.")
     changes, files = contextio.read(repo, staged)
     prior = [row for row in events if 1 <= len(set(row["files"])) <= MAX_PATHS]
+    # The inventory distinguishes an empty file from an actual deletion.
     edits = {p: (old, new if p in tracked else None) for p, (old, new) in changes.items()}
     ranked = {}
     suggestions = terms.rank(changes, files, prior) + evidence.rank(edits, files, prior)
@@ -452,16 +480,22 @@ def check_content(repo, events, report, tracked):
     if not choices:
         return
     top = choices[0]
+    # Don't ask for an edit to an importer that handles the error or may load
+    # something else, or when the fix is to stage another file.
     found = report.get("missing", {})
     notes = [row for row in found.get("notes", []) if row["state"] in ("optional", "ambiguous")]
     if any(row["importer"] == top["path"] != row["path"] and row["state"] != "broken"
            for row in found.get("warnings", []) + notes):
         return
+    # Prefer hard import, signature and path evidence. Weaker references need
+    # a clear lead and independent historical evidence tying the same paths.
     strong = top["score"] >= .90
     supported = top["score"] >= .63 and (
         len(choices) == 1 or top["score"] - choices[1]["score"] >= .10
     ) and any(r["path"] == top["path"] and r["score"] >= .40 for r in report["review_list"])
     if not strong and not supported and top["score"] >= .40:
+        # A weak reference by itself is not enough. Require the exact same
+        # edge to dominate earlier edits, not just a similar filename.
         rows = neighbors.rank(prior, staged, tracked, limit=1)
         supported = bool(rows and rows[0]["high_confidence"]
                          and rows[0]["source"] == top["source"]
@@ -601,6 +635,8 @@ def main(argv=None):
                         engine=args.engine, dirty=dirty)
         if args.include_new and 1 <= len(report["staged"]) <= MAX_PATHS:
             new = untracked_paths(args.repo).difference(staged)
+            # Never train on new files or let them affect a blocking verdict.
+            # Only include unambiguous companions, not the whole untracked tree.
             inventory = tracked | new
             matches = conventions.rank([], staged, inventory, limit=None)
             rows = {r["path"]: r for r in report["review_list"] + report["local_matches"]}

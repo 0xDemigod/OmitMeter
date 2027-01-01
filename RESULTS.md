@@ -1,5 +1,7 @@
 # OmitMeter: staged import checks
 
+These are historical results from the public rc6 revision and earlier builds, not a new evaluation of 1.2.0rc7. Use the evaluated executables and fixtures from the original revisions to reproduce them; do not substitute the current standalone file. New rc7 test results, when available, are separate.
+
 The comparison is against OmitMeter 1.2.0rc5, not another tool. Both builds
 ran on macOS with CPython 3.15.2 before packaging.
 
@@ -91,9 +93,9 @@ modified file is reported only when the commit would break without it. In
 ## Repeat it
 
 ```sh
-python3 tools/compare_missing.py tools/blind_cases/set4.py old=/path/to/rc5.py new=standalone/omitmeter.py -v
-python3 tools/replay_missing.py /path/to/sphinx new=standalone/omitmeter.py -n=300 --seed=11 --intact-only
-python3 tools/replay_missing.py /path/to/sphinx new=standalone/omitmeter.py --mistake=846ab3a74:bc155cac92
+python3 tools/compare_missing.py tools/blind_cases/set4.py old=/path/to/rc5.py new=/path/to/evaluated-build.py -v
+python3 tools/replay_missing.py /path/to/sphinx new=/path/to/evaluated-build.py -n=300 --seed=11 --intact-only
+python3 tools/replay_missing.py /path/to/sphinx new=/path/to/evaluated-build.py --mistake=846ab3a74:bc155cac92
 ```
 
 The macOS replay did not cover Windows, Git 2.35 or `pip install .`.

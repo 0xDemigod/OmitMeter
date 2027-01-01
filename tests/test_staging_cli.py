@@ -71,6 +71,7 @@ class StagingCLI(unittest.TestCase):
         history = [{"id": "a", "files": ["page", "style"]}]
         report = om.review(history, ["page"], tracked={"page", "style"}, dirty={"style"})
         self.assertEqual(len(report["review_list"]), 1)
+        # One very focused pair can reach .50; independent changes discount it.
         history.extend({"id": str(i), "files": ["page"]} for i in range(8))
         report = om.review(history, ["page"], tracked={"page", "style"}, dirty={"style"})
         self.assertEqual(report["local_matches"], [])

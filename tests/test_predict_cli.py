@@ -126,6 +126,8 @@ class PredictCLI(unittest.TestCase):
                 self.assertFalse((self.repo / "unexpected.html").exists())
 
     def test_new_pairing_promotes_one_existing_path_and_clears_after_repair(self):
+        # Initially independent, then strictly paired. Either masked direction
+        # has the same evidence, regardless of the generated Git commit IDs.
         pairs = [(f"c{i}.csv", f"r{i}.txt") for i in range(2)]
         for source, target in pairs:
             for _ in range(10):

@@ -2,7 +2,7 @@
 
 Start with a fixed checkout and Git index. Run these commands from the project directory.
 The synthetic demo is deliberately simple: eight modules repeatedly move with their tests,
-but sometimes there is no test change. It is a regression fixture, **not** a field benchmark.
+but sometimes there is no test change. It is a regression fixture, **not** a field benchmark. The historical repository scores on this page precede 1.2.0rc7; they are not a new evaluation of this build.
 
     python3 omitmeter.py --demo --check
     python3 omitmeter.py --demo --check --budget 0.05

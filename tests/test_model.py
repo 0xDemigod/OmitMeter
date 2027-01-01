@@ -66,17 +66,20 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(still_tracked, original)
         self.assertEqual(removed["verdict"], "abstain")
         self.assertIsNone(removed["candidate"])
+        # Current index contents must never change historical scores.
         for field in ("qualified", "metrics", "trials"):
             self.assertEqual(original[field], removed[field])
 
     def test_candidate_remains_suppressed_until_enough_validation(self):
+        # Five appearances of each pair give a strong association, but there
+        # are no post-warmup holdouts at all to calibrate a warning.
         result = omitmeter.analyze(stable_history(5), [PAIR_A[0]])
         self.assertFalse(result["qualified"])
         self.assertEqual(result["verdict"], "abstain")
         self.assertEqual(result["metrics"]["trials"], 0)
         self.assertEqual(result["metrics"]["controls"], 0)
         self.assertEqual(result["candidate"]["path"], PAIR_A[1])
-        hist = stable_history(9)
+        hist = stable_history(9)  # 16 post-warmup trials, fewer than the required 20
         result = omitmeter.analyze(hist, [PAIR_A[0]])
         self.assertEqual(result["metrics"]["trials"], 16)
         self.assertEqual(result["metrics"]["hits"], 16)
@@ -127,6 +130,7 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(result["verdict"], "abstain")
 
     def test_minimum_support_confidence_and_lift_are_independent(self):
+        # Enough support/confidence but low base-rate lift is insufficient.
         cases = [
             ("3 shared only", [PAIR_A] * 3 + [("other.py",)] * 20, False),
             ("4 shared", [PAIR_A] * 4 + [("other.py",)] * 20, True),
@@ -182,6 +186,7 @@ class ModelTests(unittest.TestCase):
         self.assertIsNone(result["candidate"])
 
     def test_precision_gate_rejects_high_attempts_with_low_hit_fraction(self):
+        # Isolate gate precision from support, baseline, sample count and alert budget.
         metrics = dict(trials=20, controls=40, attempts=20, hits=12,
                        baseline_hits=10, alarms=4)
         self.assertFalse(omitmeter.policy(metrics, .1))
@@ -254,6 +259,7 @@ class WalkForwardTests(unittest.TestCase):
         self.assertEqual(result["qualified"], gate)
 
     def verify_suggestion(self, prior, visible, suggested):
+        # Independent mathematical check using full past event sets only.
         if suggested is None:
             return
         self.assertNotIn(suggested, visible)
@@ -275,14 +281,16 @@ class WalkForwardTests(unittest.TestCase):
 class LabelEvaluationTests(unittest.TestCase):
     def test_labels_score_frozen_raw_alerts_without_mutating_report(self):
         hist = stable_history() + events([(PAIR_A[0],)] * 2, offset=80)
+        # A strict budget suppresses staged warnings but retained raw controls
+        # can still be scored against confirmed historical omissions.
         report = omitmeter.analyze(hist, [PAIR_A[0]], budget=0)
         self.assertFalse(report["qualified"])
         before = deepcopy(report)
         labels = [
-            {"id": hist[80]["id"], "missing": [PAIR_A[1]]},
-            {"id": hist[81]["id"], "missing": []},
-            {"id": hist[79]["id"], "missing": []},
-            {"id": hist[78]["id"], "missing": ["forgotten.py"]},
+            {"id": hist[80]["id"], "missing": [PAIR_A[1]]},  # correct raw alert
+            {"id": hist[81]["id"], "missing": []},           # false raw alert
+            {"id": hist[79]["id"], "missing": []},           # no raw alert
+            {"id": hist[78]["id"], "missing": ["forgotten.py"]},  # missed omission
         ]
         score = omitmeter.evaluate_cases(report, labels)
         self.assertEqual(score["positive"], 2)
@@ -297,7 +305,7 @@ class LabelEvaluationTests(unittest.TestCase):
         good = {"id": hist[-1]["id"], "missing": ["new.py"]}
         invalid = (
             [], {"id": hist[-1]["id"], "missing": []},
-            [{"id": hist[0]["id"], "missing": []}],
+            [{"id": hist[0]["id"], "missing": []}],  # warmup not evaluated
             [good, good],
             [{"id": hist[-1]["id"], "missing": [hist[-1]["files"][0]]}],
             [{"id": hist[-1]["id"], "missing": "new.py"}],

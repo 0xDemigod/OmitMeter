@@ -11,7 +11,7 @@ class Bundle(build_py):
         super().run()
         pack = Path(__file__).parent / "tools" / "pack.py"
         code = runpy.run_path(str(pack))["bundle"]()
-        (Path(self.build_lib)/"omitmeter.py").write_text(code, encoding="utf-8")
+        (Path(self.build_lib)/"omitmeter.py").write_bytes(code.encode("utf-8"))
 
 
 setup(cmdclass={"build_py":Bundle})

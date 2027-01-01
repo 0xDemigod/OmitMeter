@@ -21,6 +21,7 @@ _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 _DISTINCT = re.compile(r"(?:--[a-z][a-z0-9-]{3,}|[A-Za-z_][\w.-]{5,})\Z")
 _DECL = re.compile(r"\b(?:function|fn|func|class|struct|interface|enum|trait|def|const|let|var)"
                    r"\s+([A-Za-z_]\w*)\b")
+# Recognize common typed declarations, including C/C++ header prototypes.
 _CFUNC = re.compile(r"(?m)^[ \t]*(?!return\b|throw\b|raise\b|else\b|if\b|while\b)"
                     r"(?:[A-Za-z_]\w*[ \t*&]+){1,6}([A-Za-z_]\w*)[ \t]*"
                     r"\([^\n;{}]{0,400}\)[ \t]*(?:\{|;)")
@@ -50,6 +51,8 @@ def _distinct(word):
 
 
 def _named(word):
+    # Short/general names still matter for an explicit broken import or call.
+    # The weaker lexical signal continues to require a distinctive term.
     return len(word) >= 3 and not word.startswith("__") and word.isidentifier() and not keyword.iskeyword(word)
 
 
@@ -105,6 +108,8 @@ def _accepts(sig, call):
 def _definitions(tree, text, path):
     if tree:
         result = {}
+        # Nested functions, closures and method names alone do not prove an
+        # API change. Only module-scope declarations are considered here.
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 result[node.name] = node
@@ -147,6 +152,7 @@ def _might_export(tree, word):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             if node.name in (word, "__getattr__"):
                 return True
+        # sys.modules[__name__] = other makes every name of `other` available.
         if (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store)
                 and isinstance(node.value, ast.Attribute) and node.value.attr == "modules"):
             return True
@@ -178,6 +184,7 @@ def _discover(changes):
         old, new = old or "", new or ""
         if old == new or not (_safe_text(old) and _safe_text(new)):
             continue
+        # A package replaces a deleted module of the same name.
         if not new and path.endswith(".py") and path[:-3] + "/__init__.py" in changes:
             continue
         before, after = _tree(path, old), _tree(path, new)
@@ -191,6 +198,8 @@ def _discover(changes):
                 continue
             if word not in right:
                 if before and after:
+                    # An alias or conditional binding can preserve the old API.
+                    # Comments and literals, on the other hand, cannot.
                     if _might_export(after, word):
                         continue
                     kind = "direct_only" if word in remaining else "removed"
@@ -205,6 +214,8 @@ def _discover(changes):
                 if _signature(l) != _signature(r):
                     markers.append(_Marker(path, word, "signature", _signature(l), _signature(r)))
                     continue
+            # A behavior edit can point to related tests, but cannot prove they
+            # require changes. Keep this signal deliberately weak.
             if _distinct(word) and isinstance(l, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 try:
                     if type(l) is type(r) and ast.dump(l) != ast.dump(r):
@@ -212,6 +223,9 @@ def _discover(changes):
                 except RecursionError:
                     continue
 
+        # Distinct removed string keys (including flags), not arbitrary prose
+        # from a removed docstring. Require a new distinct value in the edit
+        # and a compact identifier shape before treating this as a rename hint.
         lv, rv = _literal_values(old, before), _literal_values(new, after)
         if rv - lv and lv - rv:
             old_context, new_context = _literal_contexts(old), _literal_contexts(new)
@@ -468,6 +482,7 @@ def _annotation_refs(tree):
 def _import_binding(node, alias):
     if isinstance(node, ast.Import):
         root = alias.asname or alias.name.split(".")[0]
+        # Both "import pkg.foo" and "import pkg.bar" bind the same pkg root.
         return root, (0, alias.name if alias.asname else root)
     name = ".".join(filter(None, (node.module, alias.name)))
     return alias.asname or alias.name, (node.level, name)
@@ -498,6 +513,8 @@ class _ScopeIndex(ast.NodeVisitor):
     def _within(self, kind, body, args=None):
         previous = self.current
         parent = previous
+        # Class scopes are not enclosing lexical scopes for methods or nested
+        # comprehensions/classes. Defaults/annotations are visited outside.
         while parent is not None and parent.kind == "class":
             parent = parent.parent
         self.current = _Scope(parent, kind)
@@ -579,6 +596,7 @@ class _ScopeIndex(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Global(self, node):
+        # Do not claim a precise binding for names redirected to another scope.
         for name in node.names:
             self.bind(name)
 
@@ -631,10 +649,13 @@ def _python_refs(tree, marker, path, annotations=None, scopes=None):
             for alias in n.names:
                 local, origin = _import_binding(n, alias)
                 if alias.name == word and _matches_module(n.module, marker.source, path, n.level):
+                    # An actual obsolete from-import is broken even when its
+                    # local name is later rebound.
                     imports += 1
                     if scopes is not None:
                         explicit[scopes.at.get(id(n)), local].add(origin)
                 else:
+                    # from pkg import engine [as alias], or from . import engine
                     module = ".".join(filter(None, (n.module, alias.name)))
                     if scopes is not None and _matches_module(module, marker.source, path, n.level):
                         explicit[scopes.at.get(id(n)), local + "." + word].add(origin)
@@ -662,6 +683,7 @@ def _python_refs(tree, marker, path, annotations=None, scopes=None):
                 mismatches += 1
         elif load and imported(n, _qualname(n)):
             imports += 1
+    # String type annotations have the scope of the real annotation node.
     if explicit:
         if annotations is None:
             annotations = tuple(_annotation_refs(tree))
@@ -698,6 +720,9 @@ def staged_diagnostics(changes):
                 if marker.word in new:
                     refs, direct, _ = _python_refs(tree, marker, path, annotations, scopes)
                     refs = max(refs, 1) if direct else 0
+                # The staged importer may already remove the old import but
+                # leave its old alias in an annotation. Establish the original
+                # binding, and reject any new binding with that local name.
                 if not refs and previous_scopes and scopes and annotations:
                     prior_names = set()
                     for node in ast.walk(previous):
@@ -801,6 +826,8 @@ def rank(changes, files, events):
                 if strength <= 0 or (word in defs and marker.kind == "signature") or (
                         word in defs and not direct and marker.kind != "literal"):
                     continue
+                # Bound retained evidence per marker instead of caching every
+                # token/repository text. Keep best reference evidence first.
                 found = samples[marker]
                 found.append((strength, min(refs, _MAX_OCCURRENCES), direct, path))
                 if len(found) > 24:
