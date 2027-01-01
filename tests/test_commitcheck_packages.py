@@ -243,11 +243,22 @@ class PythonSupplierTests(ReferenceTests):
                 self.assertEqual(self.notes(), [(module + ".py", "ambiguous")])
 
     def test_wrapper_around_a_declared_package(self):
-        for module in ("mongo", "mysqlite", "test"):
+        for module in ("mongo", "mysqlite"):
             with self.subTest(module):
                 self.setUp()
                 self.case({"requirements.txt": "pymongo\npytest\npymysql\n"}, {"sync.py": f"import {module}.db\n"},
                           {module + "/db.py": "x = 1\n"}, (module + "/db.py", "untracked", "sync.py", 1))
+
+    def test_py_prefixed_requirement_does_not_supply_a_namespace(self):
+        self.case({"requirements.txt": "pysupplyprobe\n"}, {"sync.py": "import supplyprobe.db\n"},
+                  {"supplyprobe/db.py": "x = 1\n"}, ("supplyprobe/db.py", "untracked", "sync.py", 1))
+
+    def test_local_test_package_is_not_the_pytest_distribution(self):
+        self.case({"requirements.txt": "pytest\n", "test/__init__.py": ""}, {"sync.py": "import test.db\n"},
+                  {"test/db.py": "x = 1\n"}, ("test/db.py", "untracked", "sync.py", 1))
+
+    def test_namespace_cannot_shadow_a_standard_package(self):
+        self.case({}, {"sync.py": "import email.db\n"}, {"email/db.py": "x = 1\n"})
 
     def test_namespace_package_at_the_top_of_its_project(self):
         project = {"libs/acme-redis/pyproject.toml": "[project]\nname = 'acme-redis'\n"}
