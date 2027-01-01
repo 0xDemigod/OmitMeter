@@ -51,14 +51,20 @@ def _path_affinity(a, b):
     overlap = len(left & right) / len(left | right)
     same_namespace = bool(left_ns and right_ns and left_ns[-1] == right_ns[-1])
     complementary = left_role != right_role
+    # Similar names are corroboration only; never let directory names alone
+    # turn unrelated edits into a companion.
     return overlap * (.55 + .25 * same_namespace + .20 * complementary)
 
 
 def _recent(total, last):
+    # A missing companion can follow an old design too. Recency breaks ties
+    # without erasing long-lived associations.
     return .70 + .30 * 2 ** (-(total - last) / 150)
 
 
 def _specificity(forward, prevalence):
+    # A path changed in nearly every commit provides little information.
+    # Measure how much more often it changes alongside this source.
     if prevalence >= 1:
         return 0.0
     return max(0.0, (forward - prevalence) / (1 - prevalence))
@@ -85,6 +91,9 @@ class Index:
             self.mentions[path].append(self.total - 1)
         if len(files) < 2:
             return
+        # A two-file edit puts one unit of evidence on its only pair;
+        # splitting this evidence prevents sweeping edits acting like many
+        # independently observed two-file changes.
         weight = 1 / (len(files) - 1)
         for a, b in combinations(files, 2):
             count, focus, _ = self.edges[a].get(b, (0, 0.0, 0))
@@ -98,9 +107,13 @@ class Index:
         prevalence = self.freq[target] / self.total
         excess = _specificity(forward, prevalence)
         association = .49 * forward + .33 * sqrt(forward * reverse) + .18 * excess
+        # Sparse focused changes deserve a place in the shortlist but are
+        # still weaker than several independent observations.
         reliability = .45 + .55 * count / (count + 2)
         focus_factor = .60 + .40 * sqrt(focus / count)
         historical = association * reliability * focus_factor * _recent(self.total, last)
+        # Shared lexical or role features help separate plausible siblings
+        # without requiring equal filenames or a given project layout.
         affinity = _path_affinity(source, target)
         score = historical + (1 - historical) * .10 * affinity
         return score, forward, forward / prevalence, focus / count
@@ -137,6 +150,7 @@ class Index:
         naming = {}
         for match in conventions.rank([], visible, self.names if tracked is None else inventory,
                                       limit=None):
+            # One strongest name relation for each candidate.
             naming.setdefault(match["path"], match)
 
         pairs = defaultdict(list)
@@ -157,6 +171,8 @@ class Index:
                 seen = self.freq[source]
                 detail = f"{count}/{seen} source edits also changed this file"
                 if len(links) > 1:
+                    # Pair links may derive from the same commit, so the
+                    # second source can add only a small corroborating nudge.
                     score += (1 - score) * .13 * links[1][0]
             else:
                 source, score, count, seen, forward, lift, focus = (
@@ -169,6 +185,8 @@ class Index:
             prevalence = self.freq[target] / self.total if self.total else 0.0
             context_lift = conditional / prevalence if prevalence else 0.0
             if contextual_count:
+                # A previous patch with several of today's paths is stronger
+                # evidence than a bundle of isolated pair counts.
                 contextual = conditional * (.55 + .45 * contextual_count / (contextual_count + 2))
                 contextual *= .55 + .45 * coverage / len(visible)
                 contextual *= (.50 + .50 * context_focus) * (1 - .25 * prevalence)
@@ -192,6 +210,10 @@ class Index:
                 rows[0]["score"] if i else 0.0)
             margin = row["score"] - next_score
             row["margin"] = round(margin, 6)
+            # A broad rank is not a warning: insist on repeated evidence or a
+            # highly specific name supported by a prior focused change, and
+            # abstain on close competitors. Repository-level calibration still
+            # belongs to the caller.
             repeated = (row["support"] >= 2 and row["confidence"] >= .60 and
                         row["lift"] >= 1.5 and row["focus"] >= .40)
             context = (row["context_support"] >= 2 and row["context_confidence"] >= .70

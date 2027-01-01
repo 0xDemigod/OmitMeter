@@ -1,3 +1,4 @@
+/* OmitMeter — render the inert audit data, never inject repository strings as HTML. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -150,6 +151,8 @@
     $('missing-paths').append(row);
   }
 
+  // The working tree is direct evidence of changes outside the index, not
+  // evidence that those changes belong in this commit. Present it first.
   const local=new Map();
   for(const path of partial) {
     local.set(path,{path,partial:true});
@@ -184,6 +187,8 @@
     put('verdict','No historical warning issued');
   }
 
+  // Keep the manual ranking separate from the single-candidate warning policy.
+  // Position conveys rank without presenting a score as a probability.
   const manual=(report.review_list||[]).filter(entry=>
     !local.has(entry.path)&&(report.verdict!=='review' || entry.path!==c?.path || entry.unstaged)
   );
@@ -212,6 +217,8 @@
     }
   }
 
+  // Every column represents one of the source file's observed commits.
+  // The target marker appears only if that candidate changed in the same commit.
   const graph=$('timeline'), nodes=[];
   const timeline=(c?.timeline||[]).slice(-15);
   function svgEl(tag,attrs) {

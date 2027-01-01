@@ -67,6 +67,8 @@ class _ConventionIndex:
             if parsed:
                 name, item = parsed
                 bucket = self.by_name[name]
+                # A ubiquitous basename is poor evidence. Store one beyond
+                # the cutoff to mark the whole bucket as ambiguous.
                 if len(bucket) <= 64:
                     bucket[path] = item
 
@@ -79,6 +81,7 @@ def build_index(tracked):
 
 
 def _relation(a, b):
+    # Weights express strength of the naming rule, not probabilities.
     if {a.role, b.role} == {"po", "mo"}:
         if a.path.rpartition(".")[0] == b.path.rpartition(".")[0]:
             return .90, "same gettext catalog, source and compiled"
@@ -113,6 +116,7 @@ def _best(item, group):
         left, right = item.namespace, other.namespace
         common = min(len(left), len(right))
         if common and left[-common:] != right[-common:]:
+            # Some packages flatten many submodules into a single test directory.
             if not (left[0] == right[0] and (item.explicit or other.explicit)):
                 continue
             common = 0
@@ -138,6 +142,7 @@ def rank(events, staged, tracked, *, limit=10):
         bucket = index.by_name.get(name)
         if not bucket or len(bucket) > 64 or len(sources) > 64:
             continue
+        # Include already staged files when deciding if a name is unique.
         group = (bucket | sources).values()
         for source in sources.values():
             for candidate, (score, detail) in _best(source, group).values():

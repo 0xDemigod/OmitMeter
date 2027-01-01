@@ -1,6 +1,7 @@
-include LICENSE commitcheck.py pyimports.py jsimports.py patterns.py neighbors.py contextio.py terms.py evidence.py intent.py gitio.py conventions.py pairs.py dashboard.html dashboard.js style.css
-recursive-include docs *.md *.png
-recursive-include tests *.py *.cjs
-include docs/demo.html
-include RESULTS.md standalone/omitmeter.py
-recursive-include tools *.py
+include .gitattributes .gitignore CONTRIBUTING.md LICENSE README.md RESULTS.md commitcheck.py contextio.py conventions.py dashboard.html dashboard.js evidence.py gitio.py intent.py jsimports.py jsmembers.py jsrefs.py manifests.py needs.py neighbors.py omitmeter.py pages.py pairs.py patterns.py pyimports.py pymembers.py pyproject.toml pyrefs.py references.py setup.py style.css supply.py terms.py
+include .github/workflows/test.yml
+include docs/.nojekyll docs/checkpoints.md docs/cli.md docs/demo.html docs/index.html docs/package-exports.md docs/pilot.md docs/predict.md docs/preview.png docs/try-it.md docs/validation.md
+include standalone/omitmeter.py
+include tools/bench_new.py tools/compare_missing.py tools/demo.py tools/demo_exports.py tools/missing_cases.py tools/pack.py tools/replay_missing.py
+include tests/dashboard.cjs tests/test_bundle.py tests/test_cli.py tests/test_commitcheck.py tests/test_commitcheck_alarms.py tests/test_commitcheck_edges.py tests/test_commitcheck_notes.py tests/test_commitcheck_packages.py tests/test_commitcheck_pages.py tests/test_commitcheck_references.py tests/test_content_cli.py tests/test_contextio.py tests/test_conventions.py tests/test_evidence.py tests/test_focused.py tests/test_gitio.py tests/test_intent.py tests/test_jsimports.py tests/test_jsmembers.py tests/test_jsrefs.py tests/test_manifests.py tests/test_model.py tests/test_needs.py tests/test_neighbors.py tests/test_new_imports.py tests/test_pages.py tests/test_pairs.py tests/test_patterns.py tests/test_predict_cli.py tests/test_pyimports.py tests/test_pymembers.py tests/test_pyrefs.py tests/test_resolution.py tests/test_review.py tests/test_selection.py tests/test_staging_cli.py tests/test_terms.py tests/test_terms_imports.py tests/test_unstaged.py
+

@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import threading
 
-from gitio import _git, _head, _paths, _worktree, _NAME_ONLY
+from gitio import _git, _git_program, _head, _paths, _worktree, _NAME_ONLY
 
 
 _MAX_BLOB = 256 * 1024
@@ -87,11 +87,13 @@ def _batch(repo, args, ids, limit):
                GIT_TERMINAL_PROMPT="0", GIT_ALLOW_PROTOCOL="",
                GIT_PROTOCOL_FROM_USER="0", GIT_NO_REPLACE_OBJECTS="1",
                GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, LC_ALL="C")
-    cmd = ["git", "-C", str(repo), "--no-pager",
+    cmd = [_git_program(), "-C", str(repo), "--no-pager",
            "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull,
            "-c", "submodule.recurse=false", "-c", "protocol.allow=never",
            "cat-file", *args]
     try:
+        # A temporary input file contains only IDs. No source text is written
+        # to disk; avoiding two active pipes simplifies bounded batch reads.
         with tempfile.TemporaryFile() as request:
             request.write(b"\n".join(ids) + b"\n")
             request.seek(0)
@@ -277,6 +279,7 @@ def read(repo, staged):
         raise ValueError("An eligible staged blob exceeds 256 KiB; --content not run.")
     candidates = {path: oid for path, oid in candidates.items() if sizes[oid] <= _MAX_BLOB}
     selected = required + list(candidates.values())
+    # Count by path, not unique object: a reused blob still costs analysis time.
     if sum(sizes[oid] for oid in selected) > _MAX_TOTAL:
         raise ValueError("Eligible text exceeds 32 MiB; --content not run.")
     texts = _texts(repo, {oid: sizes[oid] for oid in set(selected)})

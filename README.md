@@ -2,7 +2,7 @@
 
 You staged `shop/cart.py` but forgot `shop/totals.py`. The import works locally. A fresh checkout is missing the file.
 
-Run OmitMeter before you commit. It checks staged Python, JavaScript and TypeScript imports and points to the line that needs the missing file.
+Run OmitMeter before you commit. It checks staged Python, JavaScript and TypeScript code, HTML and template references, and selected project metadata for missing files and names. It points to the reference that needs them.
 
 ```text
 [untracked] 'shop/totals.py' needed by 'shop/cart.py' line 1: imports '.totals'
@@ -36,17 +36,17 @@ Nothing missing found in 2 checked file(s).
 
 | Exit | What happened |
 | --- | --- |
-| `0` | No warning. Look for skipped files and notes before committing. |
-| `1` | An import looks broken or the history check flagged a file. |
+| `0` | No warning. Read `Not checked:` lines and `note` entries before committing. |
+| `1` | The staged check found a likely omission or the history check flagged a file. |
 | `2` | The check couldn’t finish. An unresolved merge is one example. |
 
-The import check works on your first commit. The history check looks for files that usually change together, like a source file and its test. It stays quiet if it doesn’t have enough evidence.
+The staged check works on your first commit. `OMITMETER · EMPTY` means nothing is staged, not that the whole repository was checked. The history check looks for files that usually change together, like a source file and its test. It abstains if it doesn’t have enough evidence. History abstention and the optional `--worktree` suggestions do not fail `--check`.
 
 [What each warning means](docs/cli.md#the-commit-check) · [Optional checks](docs/cli.md#optional-checks)
 
 ## What this checks
 
-In a replay of real commits with one new file hidden at a time, OmitMeter caught **28 of 32** missing files named by imports. It missed **all 55** that no import named. You still need tests for things like templates and config files.
+In an earlier replay of real commits with one new file hidden at a time, OmitMeter caught **28 of 32** missing files named by imports. It missed **all 55** that no import named. These results predate 1.2.0rc7; they are not a benchmark of this build. You still need tests, especially for dynamic or generated files.
 
 [Results and misses](RESULTS.md) · [Report a miss or false alarm](https://github.com/0xDemigod/OmitMeter/issues/new)
 
@@ -54,7 +54,7 @@ If you report a problem, use made-up paths and the smallest example you can. Rep
 
 ## History replay
 
-[Try the dashboard](https://0xdemigod.github.io/OmitMeter/demo.html) to see which warnings would have helped on past commits. It uses sample data. The staged import check runs in the terminal.
+[Try the dashboard](https://0xdemigod.github.io/OmitMeter/demo.html) to see which warnings would have helped on past commits. It uses sample data. The staged-source check runs in the terminal.
 
 <details>
 <summary>Dashboard preview and prior work</summary>

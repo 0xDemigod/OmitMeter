@@ -12,6 +12,7 @@ import re
 from typing import NamedTuple
 
 
+# Read only bounded text. A caller may omit large/binary files altogether.
 _MAX_TEXT = 2 * 1024 * 1024
 _VERSION_TEXT = 256 * 1024
 _SEMVER = r"v?\d+\.\d+\.\d+(?:(?:-[0-9A-Za-z.-]+)|(?:\.[0-9A-Za-z.-]+)|(?:[abr]|rc)\d+)?(?:\+[0-9A-Za-z.-]+)?"
@@ -59,6 +60,7 @@ def _historical_path(path):
 
 
 def _paths_for(ref, owner):
+    # All operations are lexical on Git names. Never access a filesystem path.
     ref = ref.strip()
     if not ref or ref.startswith("/") or re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", ref):
         return ()
@@ -88,6 +90,7 @@ def _refs(line, path, *, generated=False):
     if generated or is_include or is_structured or _DECLARATION.search(line):
         quoted = [m.group(2) for m in _QUOTED.finditer(line)]
         return quoted + _PATH_TOKEN.findall(line) + markdown
+    # Explicit slash-qualified path literals in non-document source files.
     if ext not in (".md", ".rst", ".adoc", ".txt"):
         return [m.group(2) for m in _QUOTED.finditer(line) if "/" in m.group(2)] + markdown
     return markdown
@@ -97,6 +100,7 @@ def _versions(path, text):
     if not _text(text) or len(text) > _VERSION_TEXT:
         return {}
     name = posix.basename(path).lower()
+    # A JSON root project version, never nested dependency versions.
     if name.endswith(".json"):
         try:
             obj = json.loads(text)
@@ -130,12 +134,15 @@ def _versions(path, text):
             return {"version": _Version("VERSION", value, "", "version-file")}
     by_key = defaultdict(list)
     for m in _VERSION_ASSIGN.finditer(text):
+        # A plain local variable named 'version' has little meaning without
+        # establishing package metadata. Accept explicit constants only.
         if m["key"] != "version":
             by_key[m["key"]].append(_Version(m["key"], m["value"], "", "constant"))
     return {key: values[0] for key, values in by_key.items() if len(values) == 1}
 
 
 def _version_scope(source, a, target, b):
+    # Exact manifest identity beats layout or old version number alone.
     if a.package and b.package:
         return .94 if a.package == b.package else 0.
     sd, td = posix.dirname(source), posix.dirname(target)
@@ -155,6 +162,8 @@ def _version_scope(source, a, target, b):
         components = [p.lower().replace("-", "_") for p in other.split("/")[:-1]]
         if package and package in components:
             return .87
+        # version declarations adjacent to their manifest may be legitimate,
+        # but generic VERSION in e.g. a separate protocol component isn't.
         if sd == td and (a.key == "__version__" or b.key == "__version__"):
             return .84
     return 0.
@@ -166,6 +175,8 @@ def _py_modules(path):
     parts = path[:-3].split("/")
     if not all(p.isidentifier() for p in parts):
         return ()
+    # Fully qualified names, not a one-component import which could be a
+    # standard-library or third-party module with the same spelling.
     modules = [".".join(parts)] if len(parts) > 1 else []
     if len(parts) > 2 and parts[0] in ("src", "lib"):
         modules.append(".".join(parts[1:]))
@@ -225,6 +236,7 @@ def rank(changes, files, events):
             continue
         for module in _py_modules(source):
             modules[module].add(source)
+    # A surviving alias with the same Python module name makes it uncertain.
     if modules:
         for path in available:
             if not modules:
@@ -270,6 +282,7 @@ def rank(changes, files, events):
         if modules and target.endswith(".py") and any(name in text for name in module_needles):
             for module in _python_imports(text):
                 if module.startswith("."):
+                    # Resolve relative imports against the target package.
                     depth = len(module) - len(module.lstrip("."))
                     pkg = posix.dirname(target).split("/")
                     if depth > len(pkg):
@@ -285,6 +298,8 @@ def rank(changes, files, events):
                     add(target, next(iter(matches)), .93, "Python import points to a deleted module")
         header = text[:8192]
         if any(name in header for name in base_names) and _GENERATED.search(header):
+            # Require both a generated-file marker and an actual origin
+            # declaration, not just a filename somewhere in generated output.
             for line in header.splitlines()[:60]:
                 if not _ORIGIN.search(line):
                     continue
@@ -302,6 +317,7 @@ def rank(changes, files, events):
         if mirrors and text in mirrors:
             if posix.basename(target).split(".")[0].lower() not in _BLOB_NAMES:
                 mirror_targets[text].append(target)
+    # Whole-file identical content in a specific pair, not a common boilerplate.
     for text, targets in mirror_targets.items():
         if len(targets) != 1 or len(mirrors[text]) != 1:
             continue
