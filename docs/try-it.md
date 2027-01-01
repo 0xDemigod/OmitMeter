@@ -142,7 +142,7 @@ Hidden recovery: 0/0 vs popularity 0/0 · 0 guesses
 Intact alerts: 0/0 · budget 10.0%
 ```
 
-The test is actually modified in the worktree and missing from the index.
+The test’s modification is in the worktree but has not been staged.
 The unrelated modified note does not appear. This is a review suggestion,
 not proof that a file belongs in the commit and not an error. All three
 checks exit 0.

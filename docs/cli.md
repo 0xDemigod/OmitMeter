@@ -9,23 +9,31 @@ history check can also trigger a warning when you run `--check`.
 
 | Label | Meaning |
 |---|---|
-| `[untracked]` | The imported file is not in Git. |
+| `[untracked]` | A file referenced by the staged code or metadata is not in Git. |
 | `[intent-to-add]` | You ran `git add -N`. The contents are not staged. |
-| `[unstaged]` | The missing name, or the fix for a broken import, is in an unstaged edit. |
-| `[broken]` | The commit deletes, renames or removes something that is still imported. |
+| `[unstaged]` | A needed name or related fix is in an unstaged edit. |
+| `[broken]` | The commit deletes, renames or removes something that is still referenced. |
 
 These warnings make `--check` exit 1. Lines marked `note` never do. They
 cover ignored files, symbolic links, imports guarded against import errors,
 names that several files or an installed package could supply, letter-case
 differences in committed files, relative imports that match nothing, and imports that were
-already missing in the last commit. Imports under `TYPE_CHECKING` count as
+already missing in the last commit. Some private-looking or generated
+paths and values that another file or build may supply are also notes.
+Imports under `TYPE_CHECKING` count as
 normal imports: the program runs without them, but type checking fails.
 
 It reads Python imports and JavaScript and TypeScript `import`, `export ... from`,
 `import()` and `require()`. It follows index files, a `.js` specifier to a
 `.ts` source, `paths` or `baseUrl` in `tsconfig.json`, `imports` in
-`package.json`, and npm, Yarn or pnpm workspaces. Unchanged files
-are read only when the commit removes something they might import.
+`package.json`, and npm, Yarn or pnpm workspaces. The checker also handles
+selected literal file references and module names (including some subprocess,
+template and known source-root patterns), scripts, styles and images in HTML,
+Django or Jinja template references, Python entry points, selected
+`package.json` entries (such as `main`, `bin` and `exports`), test setup from
+recognized project metadata, and some removed or unstaged members and
+changed call signatures. It does not evaluate arbitrary code or configuration.
+Unchanged files are read when a commit may have removed something they reference.
 Unsupported staged files such as `.vue`, unreadable source blobs and
 unsupported callers of removed files can be listed as not checked. The
 commit check skips source blobs over 1 MiB and omits the unchanged-caller
@@ -36,17 +44,16 @@ alone do not fail `--check`. An unmerged index makes `--check` exit 2; without
 
 What it can miss or get wrong:
 
-- computed imports (`import_module(name)`, `require(path)`), templates,
-  subprocess scripts, or directories added through `sys.path`
-- files named only in configuration: entry points, `main` or `bin` in
-  `package.json`, test setup files, bundler-only aliases
-- a `tsconfig.json` edit that drops an alias still in use, or a new
-  workspace package whose `package.json` is untracked too
-- the other branches of conditional exports, once one branch is committed
-- workspace globs with braces, such as `packages/{a,b}`
-- a deleted local module now supplied by a package with an unrelated name,
-  such as `PIL` from Pillow. This one is a false warning.
-- changed signatures, methods or types. `--content` covers a few of these.
+- imports, file paths or source roots that depend on values the static
+  checker cannot resolve (including computed templates and subprocess commands)
+- unrecognized configuration, framework-specific settings and bundler-only aliases
+- workspace or alias changes with missing or ambiguous package metadata
+- conditional exports or imports whose active branch depends on runtime or
+  compiler behavior, and complex workspace globs
+- modules supplied by a distribution under an unrelated name when the checker
+  cannot establish the relationship
+- dynamic or ambiguous member uses, signatures and types; `--content`
+  covers additional selected cases, not every possible API change.
 
 A quiet result is not proof that the commit is complete.
 
@@ -115,7 +122,7 @@ paths and commit IDs. Treat them as private.
 
 ## Reading the result
 
-- **Commit check** lists imports the commit is likely to break, based on
+- **Commit check** lists references the commit is likely to break, based on
   the staged files, not history.
 - **Check** names the file behind the historical or `--content` warning.
   Only this and the commit check can make `--check` exit 1.
@@ -136,7 +143,7 @@ paths and commit IDs. Treat them as private.
   but can still refer to the old name, for example in a quoted return type.
   Check the code rather than staging it again. These notes are advisory,
   appear under `content.staged_conflicts` in JSON and do not change the exit code.
-  If a staged import is broken, the commit check reports that itself.
+  If the staged-source checker detects a broken reference, it reports that itself.
 
 For a quiet pre-commit check, leave out `--list` and `--predict`. For an oversized staged
 blob, content mode exits 2 instead of reporting a clean result. You can still
