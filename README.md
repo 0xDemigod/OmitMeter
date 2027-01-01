@@ -10,7 +10,7 @@ OmitMeter checks the Python, JavaScript and TypeScript imports you staged. When 
 
 ## Try it
 
-[Download the single Python file](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/standalone/omitmeter.py) to your Downloads folder. Run this from your project after `git add`:
+Right-click [omitmeter.py](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/standalone/omitmeter.py), choose **Save Link As…** and save it in Downloads. After `git add`, run this from your project:
 
 ```sh
 python3 ~/Downloads/omitmeter.py --check
@@ -29,7 +29,7 @@ python3 ~/Downloads/omitmeter.py --check
 Nothing missing found in 2 checked file(s).
 ```
 
-[Reproduce this in a throwaway repo](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py)
+[Reproduce this from a full checkout](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py)
 
 ## Reading the result
 
