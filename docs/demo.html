@@ -330,6 +330,7 @@ main{
 #replay>p,#coverage{margin:7px 0 16px;max-width:90ch;font-size:12px}
 #selection-note{margin:-10px 0 16px;max-width:90ch;font-size:12px;overflow-wrap:anywhere}
 #trial-count{color:var(--muted);font:11px var(--mono)}
+#alarm-summary{overflow-wrap:anywhere}
 .toolbar{
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   flex-wrap:wrap;margin:15px 0 12px;
@@ -759,6 +760,7 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
     <section id="replay" class="pane replay-panel" role="tabpanel" aria-labelledby="tab-replay" hidden>
       <div class="section-head"><h2 id="replay-title">Commit replay</h2><span id="trial-count"></span></div>
       <p class="history-note">Automatic warning candidates · oldest first · intact and hidden-file trials</p>
+      <p id="alarm-summary" hidden></p>
       <div class="toolbar">
         <label for="filter">Outcome
           <select id="filter"><option value="all">All replay events</option><option value="hit">Correct recovery</option><option value="miss">Wrong suggestion</option><option value="abstain">Hidden trial: no suggestion</option><option value="alarm">Intact alert</option><option value="quiet">Intact: no suggestion</option><option value="control">Control only (single file)</option></select>
@@ -1162,6 +1164,24 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   const hiddenStatus=t=>t.hidden==null?'control':t.guess==null?'abstain':t.guess===t.hidden?'hit':'miss';
   const outcomes={control:'Control only',abstain:'Abstained',hit:'Recovered',miss:'Wrong guess'};
   put('trial-count',trials.length+' replay events');
+  // Count the full replay, not the filtered page. These are suggestions,
+  // not confirmed false positives.
+  const alarmCounts=new Map();
+  let totalAlarms=0, topPath=null, topCount=0;
+  for(const {alarm} of trials) {
+    if(alarm==null)continue;
+    ++totalAlarms;
+    const count=(alarmCounts.get(alarm)??0)+1;
+    alarmCounts.set(alarm,count);
+    if(count>topCount||(count===topCount&&alarm<topPath)){
+      topPath=alarm;
+      topCount=count;
+    }
+  }
+  if(totalAlarms){
+    put('alarm-summary',topPath+' · '+topCount+' of '+totalAlarms+' extra suggestions');
+    $('alarm-summary').hidden=false;
+  }
   let page=0, filtered=[];
   const perPage=15;
   function td(row,value,cls='') {

@@ -4,12 +4,12 @@ Run it manually after your usual `git add`. It checks staged Python, JavaScript 
 
 ## Download once
 
-Python 3.9+ and Git 2.35+ are required. Save the RC7 `standalone/omitmeter.py` from your release archive or checkout as `~/Downloads/omitmeter.py`. The [quick start](../README.md#try-it) also links to the repository copy. In a macOS/Linux shell, verify that the downloaded file is the RC7 build before running it:
+Python 3.9+ and Git 2.35+ are required. Save the RC8 `standalone/omitmeter.py` from your release archive or checkout as `~/Downloads/omitmeter.py`. The [quick start](../README.md#try-it) also links to the repository copy. In a macOS/Linux shell, verify that the downloaded file is the RC8 build before running it:
 
 ```sh
 tool=''
 candidate="$HOME/Downloads/omitmeter.py"
-if [ -f "$candidate" ] && python3 -c 'from pathlib import Path; import hashlib,sys; actual=hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest(); sys.exit("checksum mismatch") if actual!="21e41c85b1a5c473f72d873faebd9fad4553f53fc6726f1d74783bacf1473941" else print("Checksum OK")' "$candidate"; then
+if [ -f "$candidate" ] && python3 -c 'from pathlib import Path; import hashlib,sys; actual=hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest(); sys.exit("checksum mismatch") if actual!="51b67dd75411fc31bb5a6727c7ad2aa11a3f12f5bace04d96ceee26f9ba08c84" else print("Checksum OK")' "$candidate"; then
     tool="$candidate"
     printf 'Using %s\n' "$tool"
 fi
@@ -35,11 +35,11 @@ Verify the same downloaded file before running it:
 $tool = $null
 $candidate = Join-Path $HOME 'Downloads\omitmeter.py'
 if ((Test-Path -LiteralPath $candidate -PathType Leaf) -and
-    ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash -ieq '21e41c85b1a5c473f72d873faebd9fad4553f53fc6726f1d74783bacf1473941')) {
+    ((Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash -ieq '51b67dd75411fc31bb5a6727c7ad2aa11a3f12f5bace04d96ceee26f9ba08c84')) {
     $tool = $candidate
     Write-Output 'Checksum OK'
 } else {
-    Write-Output 'Download and verify the RC7 file first.'
+    Write-Output 'Download and verify the RC8 file first.'
 }
 ```
 
