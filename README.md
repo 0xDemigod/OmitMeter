@@ -29,7 +29,7 @@ python3 ~/Downloads/omitmeter.py --check
 Nothing missing found in 2 checked file(s).
 ```
 
-[Reproduce this from a full checkout](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py)
+[Reproduce this from a full checkout](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py) · [Try it on your next commits](docs/pilot.md)
 
 ## Reading the result
 
