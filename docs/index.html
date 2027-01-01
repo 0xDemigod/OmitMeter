@@ -4,8 +4,136 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta http-equiv="refresh" content="0; url=./demo.html">
-  <title>OmitMeter | Synthetic Git history</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="Catch files you forgot to stage. Reproduce an OmitMeter check for Python, JavaScript and TypeScript imports.">
+  <meta property="og:title" content="OmitMeter | Catch missing files before you commit">
+  <meta property="og:description" content="See a forgotten Git file, a line-specific warning and the result after staging it. Reproduce the check locally.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://0xdemigod.github.io/OmitMeter/">
+  <link rel="canonical" href="https://0xdemigod.github.io/OmitMeter/">
+  <title>OmitMeter | Catch missing files before you commit</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; line-height: 1.55; background: #0e0f12; color: #f3f2f1; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 930px; margin: auto; padding: 1.5rem clamp(1rem, 5vw, 2rem) 3rem; }
+    header, .toolbar, .status, footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+    header { border-bottom: 1px solid #36373d; padding-bottom: 1rem; }
+    .brand { display: inline-flex; align-items: center; gap: .65rem; line-height: 1; font-size: 1.3rem; font-weight: 700; }
+    .mark { display: inline-flex; align-items: end; gap: 2px; height: 23px; }
+    .mark b { display: block; width: 3px; height: 50%; background: #ff4966; }
+    .mark b:nth-child(2) { height: 90%; }
+    .mark b:nth-child(3) { height: 34%; }
+    .mark b:nth-child(4) { height: 70%; }
+    .mark b:nth-child(5) { height: 100%; }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.6rem); line-height: 1.15; letter-spacing: -.025em; margin: 1.3rem 0 .65rem; }
+    h2 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 .6rem; }
+    p { margin: .55rem 0; }
+    a { color: #f7a4b2; text-underline-offset: .2em; overflow-wrap: anywhere; }
+    a:focus-visible, input:focus-visible + label { outline: 2px solid #ff8397; outline-offset: 4px; }
+    .muted { color: #adb0bc; font-size: .88rem; }
+    .mono, code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap: anywhere; }
+    .eyebrow { color: #adb0bc; font: .75rem ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .045em; }
+    .panel { margin: 1.5rem 0 1rem; border: 1px solid #36373d; border-radius: .45rem; overflow: hidden; background: #131419; }
+    .toolbar { padding: .8rem 1rem; border-bottom: 1px solid #36373d; }
+    #stage { width: 1rem; height: 1rem; accent-color: #ff4966; vertical-align: middle; margin: .85rem .4rem .85rem 1rem; }
+    label[for="stage"] { display: inline-block; cursor: pointer; font-weight: 650; color: #f7a4b2; padding: .65rem .6rem .65rem 0; }
+    .example { border-top: 1px solid #36373d; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; text-align: left; }
+    th, td { padding: .65rem 1rem; border-bottom: 1px solid #36373d; }
+    th { font-weight: 400; }
+    td:first-child { font-weight: 650; }
+    th:not(:first-child):not(.source), td:not(:first-child):not(.source) { text-align: center; }
+    .source { color: #adb0bc; font-size: .8rem; }
+    #stage:not(:checked) ~ .example tr.missing { background: #26171d; }
+    .before { display: initial; }
+    .after { display: none; }
+    #stage:checked ~ .example .before { display: none; }
+    #stage:checked ~ .example .after { display: initial; }
+    .warning { color: #ff8397; }
+    .clear { color: #91dabb; }
+    .terminal { padding: 1rem; }
+    .terminal .eyebrow { display: block; margin-bottom: .7rem; }
+    pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85rem; line-height: 1.65; }
+    .local-command { padding: .75rem 1rem; margin: .7rem 0; border: 1px solid #36373d; border-radius: .35rem; background: #131419; }
+    .status { padding: .7rem 1rem; border-top: 1px solid #36373d; font-size: .88rem; font-weight: 650; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.3rem; margin: 1rem 0 2rem; }
+    .primary { display: inline-block; font-weight: 700; color: #0e0f12; background: #ff8397; padding: .65rem 1rem; border-radius: .35rem; text-decoration: none; }
+    .primary:hover { text-decoration: underline; }
+    .links { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap: 1rem; margin-top: 1.5rem; }
+    .link-card { padding: 1rem; border: 1px solid #36373d; border-radius: .35rem; }
+    footer { border-top: 1px solid #36373d; margin-top: 2rem; padding-top: 1rem; }
+    footer p { flex: 1 1 100%; margin-top: 0; }
+    @media (max-width: 560px) {
+      header { align-items: start; }
+      th, td { padding: .65rem .6rem; font-size: .78rem; }
+      .source { display: none; }
+      .terminal, .toolbar, .status { padding: .8rem; }
+      pre { font-size: .8rem; }
+    }
+  </style>
 </head>
-<body><a href="./demo.html">Open the interactive OmitMeter demo</a></body>
+<body>
+  <main>
+    <header>
+      <div class="brand"><span class="mark" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></span>OmitMeter</div>
+      <a class="muted mono" href="https://github.com/0xDemigod/OmitMeter">github.com/0xDemigod/OmitMeter</a>
+    </header>
+    <h1>Works locally. Fails in a fresh clone.</h1>
+    <p>Catch files you forgot to stage. Check Python, JavaScript and TypeScript imports before you commit.</p>
+    <section class="panel" aria-label="Illustrated missing file check">
+      <div class="toolbar"><span class="eyebrow">PYTHON / shop</span><span class="eyebrow">ILLUSTRATED EXAMPLE</span></div>
+      <input type="checkbox" id="stage" aria-controls="example" aria-describedby="illustration-note">
+      <label for="stage">Stage totals.py</label>
+      <div class="example" id="example">
+        <table>
+          <thead><tr><th scope="col" class="eyebrow">FILE</th><th scope="col" class="source eyebrow">SOURCE</th><th scope="col" class="eyebrow">ON DISK</th><th scope="col" class="eyebrow">STAGED</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">cart.py</td><td class="source mono">from .totals import subtotal</td><td class="clear">Yes</td><td class="clear">Yes</td></tr>
+            <tr class="missing"><td class="mono">totals.py</td><td class="source mono">def subtotal(items): …</td><td class="clear">Yes</td><td><span class="before warning">Missing</span><span class="after clear">Yes</span></td></tr>
+          </tbody>
+        </table>
+        <div class="terminal" aria-label="Check output excerpt">
+          <span class="eyebrow">TERMINAL / CHECK OUTPUT EXCERPT</span>
+          <pre><code><span class="after"><span class="warning">$</span> git add shop/totals.py
+</span><span class="warning">$</span> python3 ~/Downloads/omitmeter.py --check
+<span class="before warning">[untracked] 'shop/totals.py' needed by 'shop/cart.py' line 1: imports '.totals'</span><span class="after clear">Nothing missing found in 2 checked file(s).</span></code></pre>
+        </div>
+        <div class="status">
+          <span class="before">One imported file was never staged.</span><span class="after">No missing files found by this check.</span>
+          <span class="mono"><span class="before warning">EXIT 1</span><span class="after clear">EXIT 0</span></span>
+        </div>
+      </div>
+    </section>
+    <p class="muted" id="illustration-note">The toggle shows verified output excerpts. It never runs Git or changes your repository.</p>
+    <div class="actions">
+      <a class="primary" href="https://github.com/0xDemigod/OmitMeter/blob/main/docs/try-it.md#new-module">Reproduce this check locally</a>
+      <a href="https://github.com/0xDemigod/OmitMeter/blob/main/RESULTS.md">Measured results and misses</a>
+    </div>
+    <section aria-labelledby="local">
+      <h2 id="local">Run on your repository</h2>
+      <p>Right-click <a href="https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/standalone/omitmeter.py">omitmeter.py</a>, choose Save Link As and save it in Downloads. After staging changes, run from your project:</p>
+      <pre class="local-command"><code>python3 ~/Downloads/omitmeter.py --check</code></pre>
+      <p class="muted">Windows (PowerShell): <code>python "$HOME\Downloads\omitmeter.py" --check</code></p>
+      <p class="muted">Python 3.9+ · Git 2.35+ · No packages to install. Runs locally, leaves the index alone, never runs your code.</p>
+      <p><a href="https://github.com/0xDemigod/OmitMeter/blob/main/docs/pilot.md">Run a short pilot with a pinned download</a></p>
+    </section>
+    <div class="links">
+      <section class="link-card">
+        <h2>Read the warnings</h2>
+        <p class="muted">Dynamic imports, templates and config files can be missed. Exit 0 is not proof of completeness.</p>
+        <a href="https://github.com/0xDemigod/OmitMeter/blob/main/docs/cli.md#the-commit-check">Warning guide</a>
+      </section>
+      <section class="link-card">
+        <h2>Replay history</h2>
+        <p class="muted">Explore synthetic Git history and sample predictions, separate from the staged import check.</p>
+        <a href="./demo.html">Interactive history dashboard</a>
+      </section>
+    </div>
+    <footer class="muted">
+      <a href="https://github.com/0xDemigod/OmitMeter/blob/main/LICENSE">MIT license</a><a href="https://github.com/0xDemigod/OmitMeter/issues">Report a miss or false alarm</a>
+      <p>Use made-up paths when reporting a problem. Reports may contain filenames or commit IDs.</p>
+    </footer>
+  </main>
+</body>
 </html>
