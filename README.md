@@ -16,20 +16,21 @@ Right-click [omitmeter.py](https://raw.githubusercontent.com/0xDemigod/OmitMeter
 python3 ~/Downloads/omitmeter.py --check
 ```
 
-On Windows, use `py -3 "$HOME\Downloads\omitmeter.py" --check` in PowerShell. You need Python 3.9+ and Git 2.35+. No packages to install. It runs locally, leaves Git’s staging area alone and never runs your code.
+On Windows (PowerShell), use `python "$HOME\Downloads\omitmeter.py" --check` for both checks. Use `py -3` instead if `py -3 --version` reports Python 3.9 or later. You need Python 3.9+ and Git 2.35+. No packages to install. It runs locally, leaves Git’s staging area alone and never runs your code.
 
-If `shop/totals.py` belongs in the commit, stage it and check again:
+If `shop/totals.py` belongs in the commit, stage it:
 
 ```sh
 git add shop/totals.py
-python3 ~/Downloads/omitmeter.py --check
 ```
+
+Run the same check again:
 
 ```text
 Nothing missing found in 2 checked file(s).
 ```
 
-[Reproduce this from a full checkout](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py) · [Try it on your next commits](docs/pilot.md)
+[Reproduce the example](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py) · [Try it on your next commits](docs/pilot.md)
 
 ## Reading the result
 
