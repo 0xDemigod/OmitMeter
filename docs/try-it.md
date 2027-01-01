@@ -2,28 +2,46 @@
 
 ## New module
 
-Run this in the extracted OmitMeter folder. The first call should mention
-`shop/totals.py`; the second should not. Neither command executes the shop.
+Set `tool` once before either example (macOS, Linux or Git Bash):
+
+- [Pilot](pilot.md): keep its `tool` value in the same shell.
+- Downloads: `tool="$HOME/Downloads/omitmeter.py"`
+- From a checkout or extracted folder: `tool="$(pwd)/standalone/omitmeter.py"`
+
+In Git Bash, replace `python3` in both examples with `python` if needed.
+Use `py -3` only if `py -3 --version` reports Python 3.9 or later.
+
+The first call should mention `shop/totals.py`; the second should not.
+Neither command executes the shop.
 
 ```sh
-tool="$(pwd)/standalone/omitmeter.py"
-repo="$(mktemp -d)"
 (
     set -eu
-    cd "$repo"
+    if [ ! -f "${tool:-}" ]; then
+        printf '%s\n' 'Set tool as shown above.' >&2
+        exit 1
+    fi
+    unset CDPATH
+    repo="$(mktemp -d)" || exit 1
+    [ -n "$repo" ] && [ -d "$repo" ] || exit 1
+    cd -- "$repo" || exit 1
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
     unset GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-    git init -q --template=
+    git init -q --template= || exit 1
     mkdir shop
     printf 'from .totals import subtotal\n' > shop/cart.py
     printf 'def subtotal(items): return sum(items)\n' > shop/totals.py
     git add shop/cart.py
-    python3 "$tool" .
+    status=0
+    python3 "$tool" . --check || status=$?
+    printf 'exit=%s\n' "$status"
+    test "$status" -eq 1 || exit 1
     git add shop/totals.py
-    python3 "$tool" .
+    python3 "$tool" . --check || exit 1
+    printf 'exit=0\n'
+    printf 'Demo folder: %s\n' "$repo"
 )
-printf 'Demo folder: %s\n' "$repo"
 ```
 
 First call:
@@ -40,7 +58,8 @@ COMMIT CHECK
   Nothing missing found in 2 checked file(s).
 ```
 
-Both also print the history section, which abstains in a new repository.
+The exit codes are 1 and 0, respectively. Both also print the history section,
+which abstains in a new repository.
 
 The check matches untracked files by path and doesn't open them. It can miss
 dynamic imports and alternate import roots. Ignored and ambiguous files are
@@ -54,20 +73,25 @@ the history review abstains. The imports are intact. The optional index check po
 a modified test that matches a staged source file, without depending on
 the historical warning.
 
-Run this from the OmitMeter checkout (macOS, Linux or Git Bash). It creates
-a disposable repository and uses only local author settings.
+Use the same [tool path](#new-module). This creates a disposable repository
+and uses only local author settings.
 
 ```sh
-tool="$(pwd)/omitmeter.py"
-repo="$(mktemp -d)"
 (
     set -eu
-    cd "$repo"
+    if [ ! -f "${tool:-}" ]; then
+        printf '%s\n' 'Set tool as shown above.' >&2
+        exit 1
+    fi
+    unset CDPATH
+    repo="$(mktemp -d)" || exit 1
+    [ -n "$repo" ] && [ -d "$repo" ] || exit 1
+    cd -- "$repo" || exit 1
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
     unset GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
     export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-    git init -q --template=
+    git init -q --template= || exit 1
     git config user.name "Example author"
     git config user.email "example@example.test"
     mkdir -p src tests
@@ -87,20 +111,20 @@ repo="$(mktemp -d)"
     printf 'from src.ledger import total\n\ndef test_total():\n    assert total(2, 5) == 11\n' > tests/test_ledger.py
     printf 'another note\n' >> NOTES.md
     git add src/ledger.py
-    python3 "$tool" . --worktree
+    python3 "$tool" . --worktree --check || exit 1
 
     # Stage the test, then edit the source again without staging it.
     git add tests/test_ledger.py
     printf '\n# Check the inputs separately.\n' >> src/ledger.py
-    python3 "$tool" . --worktree
+    python3 "$tool" . --worktree --check || exit 1
     git status --short
 
     # Stage the remaining source edit, leaving the unrelated note alone.
     git add src/ledger.py
-    python3 "$tool" . --worktree
+    python3 "$tool" . --worktree --check || exit 1
     git status --short
+    printf 'Example repository: %s\n' "$repo"
 )
-printf 'Example repository: %s\n' "$repo"
 ```
 
 First check:
@@ -120,7 +144,8 @@ Intact alerts: 0/0 · budget 10.0%
 
 The test is actually modified in the worktree and missing from the index.
 The unrelated modified note does not appear. This is a review suggestion,
-not proof that a file belongs in the commit and not an error.
+not proof that a file belongs in the commit and not an error. All three
+checks exit 0.
 
 Second check, after staging the test and editing the source again:
 
