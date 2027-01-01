@@ -63,6 +63,8 @@ class PolicySelection(unittest.TestCase):
                 for i, row in enumerate(later["trials"]):
                     self.assertEqual(row["guess"], row["hidden"] if i >= first_guess else None)
                     self.assertIsNone(row["alarm"])
+        # Naming rules need prior inventory too. A never-observed target
+        # must not leak into a replay from later history or the current index.
         source, test = "src/orbit.py", "tests/test_orbit.py"
         hist = events([("warmup.txt",)] * 20 + [(source, test), (source, test)])
         report = om.review(hist, [source], tracked={source, test}, engine="ranked")

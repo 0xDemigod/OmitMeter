@@ -64,6 +64,7 @@ class GitIOTests(unittest.TestCase):
         ]
         self.assertEqual(read_repo(self.repo), (expected, ["dir/b", "new"]))
         self.assertEqual(read_repo(self.repo, 2), (expected[1:], ["dir/b", "new"]))
+        # From a nested directory, all repo paths remain root-relative.
         self.assertEqual(read_repo(self.repo / "dir"), (expected, ["dir/b", "new"]))
         self.assertEqual(tracked_paths(self.repo / "dir"), {"a", "new"})
         self.assertEqual((self.repo / ".git/index").read_bytes(), index)
@@ -71,6 +72,7 @@ class GitIOTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", "--short=12", "HEAD").decode(), three)
 
     def test_non_utf8_git_path_bytes(self):
+        # APFS cannot create all byte sequences that can occur in a Linux checkout.
         blob = b"\0!0123456789ab\0\na\xff\0"
         event, = gitio._parse_log(blob)
         self.assertEqual(event["files"][0].encode("utf8", "surrogateescape"), b"a\xff")
@@ -117,6 +119,18 @@ class GitIOTests(unittest.TestCase):
         with patch.dict(os.environ, {"GIT_DIR": str(self.repo/"does-not-exist"),
                                      "GIT_INDEX_FILE": str(self.repo/"other-index")}):
             self.assertEqual(read_repo(self.repo)[1], ["staged"])
+
+    def test_program_from_a_full_folder_of_path(self):
+        """Windows would start a git.exe in the current folder, which can be the repository."""
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.repo)
+        for name in ("git.exe", "bin/git.exe", "tools/git.exe"):
+            self.write(name)
+        for folder in (str(self.repo / "tools"), f'"{self.repo / "tools"}"'):
+            search = os.pathsep.join(["", ".", "bin", folder])
+            self.assertEqual(gitio._git_program(search), str(self.repo / "tools" / "git.exe"))
+        with self.assertRaisesRegex(ValueError, "not on PATH"):
+            gitio._git_program(os.pathsep.join(["", ".", "bin"]))
 
     def test_invalid_inputs_and_output_bound(self):
         self.write("file")

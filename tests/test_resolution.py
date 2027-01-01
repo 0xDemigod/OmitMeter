@@ -30,4 +30,5 @@ class Resolution(unittest.TestCase):
         result=rank({"pkg/api.py":("def quote_price(): pass", ""),
                      "pkg/v2.py":("", "def quote_price(): pass")},
                      {"pkg/use.py":"from .api import quote_price\nquote_price()"},[])
+        # A move is not a generic reason to warn; the original direct import is.
         self.assertTrue(any(row["score"]>=.90 for row in result))

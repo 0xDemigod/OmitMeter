@@ -33,6 +33,7 @@ class CommandLine(unittest.TestCase):
         report = om.analyze(*om.sample_history(), tracked={"src/ledger.py"})
         self.assertEqual(report["verdict"], "abstain")
         self.assertIsNone(report["candidate"])
+        # Inventory filtering must not leak into historical tests.
         self.assertEqual(report["trials"], om.analyze(*om.sample_history())["trials"])
 
     def test_html_safe_and_no_overwrite(self):
