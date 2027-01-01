@@ -16,12 +16,14 @@ def bundle():
     assert main.count("ASSETS = None") == main.count(git_import) == 1
     main = main.replace(git_import, read("gitio.py"))
     names = ("conventions", "pairs", "intent", "contextio", "terms", "evidence", "neighbors",
-             "patterns", "pyimports", "jsimports", "commitcheck")
+             "patterns", "needs", "pyimports", "jsimports", "pymembers", "pyrefs", "jsrefs", "jsmembers",
+             "manifests", "supply", "pages", "references", "commitcheck")
     local = {"import " + name for name in names}
     for name in names:
         statement = "import " + name + "\n"
         assert main.count(statement) == 1
         content = read(name + ".py")
+        # gitio and earlier modules live in the outer scope of this portable script.
         content = "".join(line for line in content.splitlines(True)
                           if not line.startswith("from gitio import ") and line.strip() not in local)
         module = (f"def _load_{name}():\n" + indent(content, "    ")
@@ -35,4 +37,4 @@ def bundle():
 
 if __name__ == "__main__":
     (ROOT / "dist").mkdir(exist_ok=True)
-    (ROOT / "dist" / "omitmeter.py").write_text(bundle(), encoding="utf-8")
+    (ROOT / "dist" / "omitmeter.py").write_bytes(bundle().encode("utf-8"))  # the same line endings on Windows
