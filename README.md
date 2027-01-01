@@ -30,7 +30,7 @@ Run the same check again:
 Nothing missing found in 2 checked file(s).
 ```
 
-[Reproduce the example](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py) · [Try it on your next commits](docs/pilot.md)
+[Illustrated walkthrough](https://0xdemigod.github.io/OmitMeter/) · [Reproduce the example](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py) · [Try it on your next commits](docs/pilot.md)
 
 ## Reading the result
 
@@ -54,12 +54,12 @@ If you report a problem, use made-up paths and the smallest example you can. Rep
 
 ## History replay
 
-[Try the dashboard](https://0xdemigod.github.io/OmitMeter/) to see which warnings would have helped on past commits. It uses sample data. The staged import check runs in the terminal.
+[Try the dashboard](https://0xdemigod.github.io/OmitMeter/demo.html) to see which warnings would have helped on past commits. It uses sample data. The staged import check runs in the terminal.
 
 <details>
 <summary>Dashboard preview and prior work</summary>
 
-[![Ledger history: 13 paired edits and two exceptions](docs/preview.png)](https://0xdemigod.github.io/OmitMeter/)
+[![Ledger history: 13 paired edits and two exceptions](docs/preview.png)](https://0xdemigod.github.io/OmitMeter/demo.html)
 
 [Offline demo](docs/demo.html) · [Replay method](docs/validation.md)
 
