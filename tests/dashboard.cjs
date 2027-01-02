@@ -84,8 +84,23 @@ if(trials.length){
  }
  fields.filter.value='all';fields.search.value=t.id;fields.search.oninput();
  assert.equal(body.children[0].children[0].textContent,t.id);
+ const summary=fields['alarm-summary'].textContent;
+ fields.filter.value='alarm';fields.filter.onchange();
  fields.search.value='not-match-any-file-231';fields.search.oninput();
  assert.equal(body.children[0].children[0].textContent,'No replay events match the current filters.');
+ fields['clear-filters'].onclick();
+ assert.equal(fields.search.value,'');
+ assert.equal(fields.filter.value,'all');
+ assert.equal(body.children.length,Math.min(trials.length,15));
+ assert.equal(body.children[0].children[0].textContent,t.id);
+ assert.equal(fields['alarm-summary'].textContent,summary);
+ if(!fields.next.disabled)fields.next.onclick();
+ body.children[0].children.at(-1).children[0].onclick();
+ assert(!fields.detail.hidden);
+ fields['clear-filters'].onclick();
+ assert(fields.detail.hidden);
+ assert(fields.prev.disabled);
+ assert.equal(body.children[0].children[0].textContent,t.id);
 }
 if(report.demo){
  const edge=Math.ceil(m.alarms*100/m.controls);
