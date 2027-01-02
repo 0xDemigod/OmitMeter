@@ -145,7 +145,7 @@ paths and commit IDs. Treat them as private.
   appear under `content.staged_conflicts` in JSON and do not change the exit code.
   If the staged-source checker detects a broken reference, it reports that itself.
 
-For a quiet pre-commit check, leave out `--list` and `--predict`. For an oversized staged
+For a quiet manual check, leave out `--list` and `--predict`. For an oversized staged
 blob, content mode exits 2 instead of reporting a clean result. You can still
 run `--list` without `--content` to omit the extra content analysis. The commit check still runs.
 
@@ -163,7 +163,17 @@ logic changes may give it nothing to go on. Keep your tests and type checker.
 Content mode accepts 1–12 staged paths. It examines selected UTF-8 regular
 files only, skips oversized candidate files, and rejects oversized eligible
 staged blobs. Limits: 256 KiB per blob, 32 MiB total, 20,000 eligible paths.
-Use a normal checkout, not a hook with an alternate index.
+For all real-repository checks, run the pinned RC8 snapshot directly from a
+normal checkout, not from a Git hook or alternate-index workflow. It reads the
+normal index even if `GIT_INDEX_FILE` points elsewhere.
+
+The newer development checker (not the pinned RC8 download) refuses all
+real-repository checks whenever `GIT_INDEX_FILE` is present, even if it is
+empty or names the normal index. It exits 2 with a diagnostic on stderr and
+no report, including with `--json`. Do not unset the variable within a hook
+or alternate-index workflow. To inspect the normal checkout instead, run a
+separate direct check from a clean shell; this does not inspect the alternate
+index.
 
 ## Verify the build
 

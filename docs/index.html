@@ -107,14 +107,14 @@
     </section>
     <p class="muted" id="illustration-note">The toggle shows verified output excerpts. It never runs Git or changes your repository.</p>
     <div class="actions">
-      <a class="primary" href="https://github.com/0xDemigod/OmitMeter/blob/main/docs/try-it.md#new-module">Reproduce this check locally</a>
+      <a class="primary" href="https://github.com/0xDemigod/OmitMeter/blob/main/docs/try-it.md#new-module">Reproduce locally (macOS, Linux or Git Bash)</a>
       <a href="https://github.com/0xDemigod/OmitMeter/blob/main/RESULTS.md">Measured results and misses</a>
     </div>
     <section aria-labelledby="local">
       <h2 id="local">Run on your repository</h2>
-      <p>Right-click <a href="https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/standalone/omitmeter.py">omitmeter.py</a>, choose Save Link As and save it in Downloads. After staging changes, run from your project:</p>
+      <p>Right-click <a href="https://raw.githubusercontent.com/0xDemigod/OmitMeter/ac2ab1846c5b38250958e7765c1d617a06560e81/standalone/omitmeter.py">omitmeter.py (pinned RC8 source snapshot)</a>, choose Save Link As and save it in Downloads, outside your project. <a href="https://github.com/0xDemigod/OmitMeter/blob/main/docs/pilot.md#download-once">Verify its checksum</a> before running it. For published builds, see <a href="https://github.com/0xDemigod/OmitMeter/releases">Releases</a>. After staging changes, run from your project in a normal terminal, not from a hook or with an alternate Git index (use your actual saved path if different):</p>
       <pre class="local-command"><code>python3 ~/Downloads/omitmeter.py --check</code></pre>
-      <p class="muted">Windows (PowerShell): <code>python "$HOME\Downloads\omitmeter.py" --check</code></p>
+      <p class="muted">macOS/Linux: check <code>python3 --version</code> and <code>git --version</code> first. Windows (PowerShell): check <code>python --version</code> and <code>git.exe --version</code>, then run <code>python "$HOME\Downloads\omitmeter.py" --check</code>. If using the Python launcher, check <code>py -3 --version</code> and substitute <code>py -3</code> for <code>python</code>.</p>
       <p class="muted">Python 3.9+ · Git 2.35+ · No packages to install. Runs locally, leaves the index alone, never runs your code.</p>
       <p><a href="https://github.com/0xDemigod/OmitMeter/blob/main/docs/pilot.md">Run a short pilot with a pinned download</a></p>
     </section>
