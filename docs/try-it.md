@@ -65,6 +65,66 @@ The check matches untracked files by path and doesn't open them. It can miss
 dynamic imports and alternate import roots. Ignored and ambiguous files are
 notes, not warnings. Inspect a file before staging it. You can delete the demo directory afterwards.
 
+### Windows (PowerShell)
+
+Set `$tool` once in PowerShell (`python --version` must be 3.9 or later, and `git.exe --version` 2.35 or later; replace `python` below with `py -3` if you use the Python Launcher):
+
+- [Pilot](pilot.md#windows-powershell): keep its checksum-verified `$tool` value in the same session.
+- Downloads: `$tool = Join-Path $HOME 'Downloads\omitmeter.py'`
+- From a checkout or extracted folder: `$tool = Join-Path (Get-Location) 'standalone\omitmeter.py'`
+
+```powershell
+$ErrorActionPreference = 'Stop'
+if (-not $tool -or -not (Test-Path -LiteralPath $tool -PathType Leaf)) {
+    throw 'Set $tool as shown above.'
+}
+$saved = @{}
+$gitVars = @(
+    'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
+    'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_CONFIG', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS',
+    'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'
+)
+foreach ($name in $gitVars) {
+    $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+}
+$repo = Join-Path ([System.IO.Path]::GetTempPath()) ("omitmeter-demo-" + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $repo | Out-Null
+Push-Location -LiteralPath $repo
+try {
+    $env:GIT_CONFIG_GLOBAL = 'NUL'
+    $env:GIT_CONFIG_NOSYSTEM = '1'
+    git.exe init -q --template=
+    if ($LASTEXITCODE -ne 0) { throw "git init failed ($LASTEXITCODE)" }
+    New-Item -ItemType Directory -Path 'shop' | Out-Null
+    Set-Content -LiteralPath 'shop/cart.py' -Value 'from .totals import subtotal' -Encoding utf8
+    Set-Content -LiteralPath 'shop/totals.py' -Value 'def subtotal(items): return sum(items)' -Encoding utf8
+
+    git.exe add shop/cart.py
+    if ($LASTEXITCODE -ne 0) { throw "git add failed ($LASTEXITCODE)" }
+    python "$tool" . --check
+    $firstExit = $LASTEXITCODE
+    Write-Output "exit=$firstExit"
+    if ($firstExit -ne 1) { throw "Expected exit 1, got $firstExit" }
+
+    git.exe add shop/totals.py
+    if ($LASTEXITCODE -ne 0) { throw "git add failed ($LASTEXITCODE)" }
+    python "$tool" . --check
+    $secondExit = $LASTEXITCODE
+    Write-Output "exit=$secondExit"
+    if ($secondExit -ne 0) { throw "Expected exit 0, got $secondExit" }
+    Write-Output "Demo folder: $repo"
+} finally {
+    Pop-Location
+    foreach ($name in $gitVars) {
+        [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process')
+    }
+}
+```
+
+The first `--check` prints the missing `shop/totals.py` warning and `exit=1`; after staging `shop/totals.py`, the second `--check` prints `Nothing missing found in 2 checked file(s).` and `exit=0`. Remove `$repo` with `Remove-Item -LiteralPath $repo -Recurse -Force` when finished.
+
 ## Unstaged test
 
 This example checks a small, actual Git working tree rather than replaying
