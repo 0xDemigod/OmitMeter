@@ -22,6 +22,7 @@
 # SOFTWARE.
 """OmitMeter: a local Git change reviewer with a historical warning budget."""
 import argparse
+import codecs
 from collections import Counter, defaultdict
 from itertools import permutations
 import hashlib
@@ -123,7 +124,10 @@ def _parse_log(raw):
 
 def _worktree(repo):
     root = Path(repo).expanduser().resolve()
-    _, inside = _git(root, "rev-parse", "--is-inside-work-tree")
+    status, inside = _git(root, "rev-parse", "--is-inside-work-tree", check=False)
+    if status:
+        raise ValueError("Git could not determine a local working tree. Run from your project folder or pass its path. "
+                         "If already there, check that Git can read it.")
     if inside.strip() != b"true":
         raise ValueError("Choose a local Git working tree.")
     return root
@@ -13294,29 +13298,50 @@ def dashboard(report):
     return page.replace(marker, 'id="report">'+payload+'</script>')
 
 
+def _report_print(*values):
+    """Keep encodable report text and escape only encoding failures."""
+    text = " ".join(map(str, values))
+    encoding = getattr(sys.stdout, "encoding", None)
+    errors = getattr(sys.stdout, "errors", None) or "strict"
+    # Preserve the caller's explicit replacement or custom error policy.
+    if encoding and errors in ("strict", "surrogateescape", "surrogatepass"):
+        parts = []
+        while True:
+            try:
+                text.encode(encoding, errors)
+                break
+            except UnicodeEncodeError as err:
+                replacement, end = codecs.backslashreplace_errors(err)
+                parts.extend((text[:err.start], replacement))
+                text = text[end:]
+        if parts:
+            text = "".join(parts) + text
+    print(text)
+
+
 def display_commit(found):
     """Print what the commit would break. Return True if anything was said."""
     if "error" in found:
-        print("COMMIT CHECK\n  Not run:", ascii(found["error"]) + "\n")
+        _report_print("COMMIT CHECK\n  Not run:", ascii(found["error"]) + "\n")
         return True
     if not any(found.values()):
         return False
-    print("COMMIT CHECK")
+    _report_print("COMMIT CHECK")
     for label, rows in (("", found["warnings"]), ("note ", found["notes"])):
         for row in rows:
             where = ascii(row["importer"]) + f" line {row['line']}"
             if row["path"] != row["importer"]:
                 where = ascii(row["path"]) + " needed by " + where
-            print(f"  {label}[{row['state']}] {where}: {row['detail']}")
+            _report_print(f"  {label}[{row['state']}] {where}: {row['detail']}")
     if not found["warnings"]:
-        print(f"  Nothing missing found in {found['checked']} checked file(s).")
+        _report_print(f"  Nothing missing found in {found['checked']} checked file(s).")
     for row in found["skipped"]:
-        print("  Not checked:", ascii(row["path"]), f"({row['reason']})")
+        _report_print("  Not checked:", ascii(row["path"]), f"({row['reason']})")
     if found["dynamic_imports"]:
-        print(f"  Not checked: {found['dynamic_imports']} import(s) with a computed name.")
+        _report_print(f"  Not checked: {found['dynamic_imports']} import(s) with a computed name.")
     if found["unresolved_aliases"]:
-        print(f"  Not checked: {found['unresolved_aliases']} path alias(es) with no matching config.")
-    print()
+        _report_print(f"  Not checked: {found['unresolved_aliases']} path alias(es) with no matching config.")
+    _report_print()
     return True
 
 
@@ -13328,63 +13353,63 @@ def display(r, show_list=False):
     if found and display_commit(found) and not r["worktree"]:
         heading += " / HISTORY"
     if r["worktree"]:
-        print("INDEX CHECK")
+        _report_print("INDEX CHECK")
         if not r["staged"]:
-            print("No files staged.")
+            _report_print("No files staged.")
         elif len(r["staged"]) > MAX_PATHS:
-            print("More than 12 staged paths: related files not checked.")
+            _report_print("More than 12 staged paths: related files not checked.")
         elif not r["local_matches"]:
-            print("No related unstaged changes identified. Not a completeness guarantee.")
+            _report_print("No related unstaged changes identified. Not a completeness guarantee.")
         for path in r["partial"]:
-            print("  [partially staged]", ascii(path))
+            _report_print("  [partially staged]", ascii(path))
         for row in r["local_matches"]:
             if row["path"] in confirmed:
                 continue
             mark = "[new file]" if row.get("untracked") else "[unstaged change]"
-            print(" ", mark, ascii(row["path"]), "via", ascii(row["source"]) + ":", row["detail"])
-        print()
+            _report_print(" ", mark, ascii(row["path"]), "via", ascii(row["source"]) + ":", row["detail"])
+        _report_print()
         heading += " / HISTORY"
     if "content" in r:
         heading += " / INDEX CONTENT"
-    print(heading, "·", r["verdict"].upper())
+    _report_print(heading, "·", r["verdict"].upper())
     if r["engine"] in {"content", "patterns"}:
         c = r["candidate"]
-        print("Check", ascii(c["path"]), "against", ascii(c["source"]))
+        _report_print("Check", ascii(c["path"]), "against", ascii(c["source"]))
     elif r["verdict"] == "review":
         c = r["candidate"]
-        print("Check", ascii(c["path"]), "alongside", ascii(c["source"]))
-        print(f"Co-edits: {c['support']}/{c['seen']} ({c['confidence']:.1%}), lift {c['lift']:.2f}x")
-        print("Together:", " ".join(c["evidence"]))
-        print("Apart:   ", " ".join(c["counterexamples"]) or "none observed")
-    print(r["reason"])
+        _report_print("Check", ascii(c["path"]), "alongside", ascii(c["source"]))
+        _report_print(f"Co-edits: {c['support']}/{c['seen']} ({c['confidence']:.1%}), lift {c['lift']:.2f}x")
+        _report_print("Together:", " ".join(c["evidence"]))
+        _report_print("Apart:   ", " ".join(c["counterexamples"]) or "none observed")
+    _report_print(r["reason"])
     if "content" in r:
         content = r["content"]
-        print(f"Examined {content['eligible_staged']}/{content['staged_total']} staged paths "
+        _report_print(f"Examined {content['eligible_staged']}/{content['staged_total']} staged paths "
               f"and {content['inspected_files']} other index files.")
         for row in content["staged_conflicts"]:
-            print("  [already staged]", ascii(row["path"]) + ":", row["detail"])
-        print("Historical replay only (not the code checks):")
+            _report_print("  [already staged]", ascii(row["path"]) + ":", row["detail"])
+        _report_print("Historical replay only (not the code checks):")
     if "pattern" in r:
         p = r["pattern"]["metrics"]
-        print(f"Raw pattern replay: {p['hits']}/{p['attempts']} correct vs "
+        _report_print(f"Raw pattern replay: {p['hits']}/{p['attempts']} correct vs "
               f"{p['baseline_hits']} popularity hits on those attempts, "
               f"{p['alarms']}/{p['controls']} intact alerts.")
-        print("Original history replay:")
+        _report_print("Original history replay:")
     if r.get("ranked_failures"):
-        print("Using classic history; ranked checks failed: " + "; ".join(r["ranked_failures"]))
+        _report_print("Using classic history; ranked checks failed: " + "; ".join(r["ranked_failures"]))
     displayed = {row["path"] for row in r["local_matches"]}
     manual = [row for row in r["review_list"] if show_list and row["path"] not in displayed
               and (r["verdict"] != "review" or row["path"] != r["candidate"]["path"])]
     if manual:
-        print("Manual review only (does not affect --check):")
+        _report_print("Manual review only (does not affect --check):")
         for row in manual:
             mark = "[unstaged change]" if row["unstaged"] else ""
-            print(" ", mark, ascii(row["path"]), "via", ascii(row["source"]) + ":", row["detail"])
-    print(f"Hidden recovery: {m['hits']}/{m['trials']} vs popularity {m['baseline_hits']}/{m['trials']} · {m['attempts']} guesses")
-    print(f"Intact alerts: {m['alarms']}/{m['controls']} · budget {r['budget']:.1%}")
+            _report_print(" ", mark, ascii(row["path"]), "via", ascii(row["source"]) + ":", row["detail"])
+    _report_print(f"Hidden recovery: {m['hits']}/{m['trials']} vs popularity {m['baseline_hits']}/{m['trials']} · {m['attempts']} guesses")
+    _report_print(f"Intact alerts: {m['alarms']}/{m['controls']} · budget {r['budget']:.1%}")
     if "cases" in r:
         a = r["cases"]
-        print(f"Labeled raw alerts: {a['hits']}/{a['positive']} omissions found · {a['false_alerts']}/{a['negative']} complete patches flagged")
+        _report_print(f"Labeled raw alerts: {a['hits']}/{a['positive']} omissions found · {a['false_alerts']}/{a['negative']} complete patches flagged")
 
 
 def check_content(repo, events, report, tracked):
@@ -13489,7 +13514,8 @@ def shortlist(events, report, tracked, *, explore=False):
 
 def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("repo", nargs="?", type=Path, default=Path.cwd())
+    cli.add_argument("repo", nargs="?", type=Path, default=Path.cwd(),
+                     help="local Git working tree to check (default: current directory)")
     checkpoint = cli.add_mutually_exclusive_group()
     checkpoint.add_argument("--snapshot", type=Path, help="record intended tracked paths in a new private file")
     checkpoint.add_argument("--verify", type=Path, help="compare staging with a snapshot; exit 1 if it differs")
@@ -13539,6 +13565,12 @@ def main(argv=None):
         cli.error("--worktree needs a real repository, not --demo")
     if not 1 <= args.limit <= 5000:
         cli.error("--limit must be 1–5000")
+    # Every real-repository mode reads the normal checkout index. Git also
+    # sets GIT_INDEX_FILE for commits and hooks, sometimes to a temporary index.
+    # Do not silently report on another index or honor inherited Git overrides.
+    if not args.demo and "GIT_INDEX_FILE" in os.environ:
+        cli.error("GIT_INDEX_FILE is unsupported. Run a separate direct check from a clean shell "
+                  "using the normal checkout index, not from a hook or alternate-index workflow.")
     try:
         if args.snapshot or args.verify:
             if (args.demo or args.cases or args.html or args.review_list or args.worktree
@@ -13611,7 +13643,7 @@ def main(argv=None):
         else:
             display(report, args.review_list)
             if args.html:
-                print("Saved", ascii(str(args.html)), "· private paths and commit IDs may be present")
+                _report_print("Saved", ascii(str(args.html)), "· private paths and commit IDs may be present")
         found = report.get("missing", {})
         if args.check and "error" in found:
             return 2
