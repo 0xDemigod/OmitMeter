@@ -10,13 +10,13 @@ Run OmitMeter before you commit. It checks staged Python, JavaScript and TypeScr
 
 ## Try it
 
-Right-click [omitmeter.py](https://raw.githubusercontent.com/0xDemigod/OmitMeter/main/standalone/omitmeter.py), choose **Save Link As…** and save it in Downloads. After `git add`, run this from your project:
+Right-click [omitmeter.py (pinned RC8 source snapshot)](https://raw.githubusercontent.com/0xDemigod/OmitMeter/ac2ab1846c5b38250958e7765c1d617a06560e81/standalone/omitmeter.py), choose **Save Link As…** and save it in Downloads, outside your project. [Verify its checksum](docs/pilot.md#download-once) before running it. For published builds, see [Releases](https://github.com/0xDemigod/OmitMeter/releases) instead. After your usual `git add`, run this from your project in a normal terminal, not from a hook or with an alternate Git index (`GIT_INDEX_FILE`). Use your actual saved path if different. Check `python3 --version` and `git --version` first:
 
 ```sh
 python3 ~/Downloads/omitmeter.py --check
 ```
 
-On Windows (PowerShell), use `python "$HOME\Downloads\omitmeter.py" --check` for both checks. Use `py -3` instead if `py -3 --version` reports Python 3.9 or later. You need Python 3.9+ and Git 2.35+. No packages to install. It runs locally, leaves Git’s staging area alone and never runs your code.
+On Windows (PowerShell), check `python --version` and `git.exe --version`. Use `python "$HOME\Downloads\omitmeter.py" --check` for both OmitMeter checks, or replace `python` with `py -3` if `py -3 --version` reports Python 3.9 or later. Continue only with Python 3.9+ and Git 2.35+ on your PATH. No packages to install. It runs locally, leaves Git’s staging area alone and never runs your code.
 
 If `shop/totals.py` belongs in the commit, stage it:
 
@@ -30,7 +30,7 @@ Run the same check again:
 Nothing missing found in 2 checked file(s).
 ```
 
-[Illustrated walkthrough](https://0xdemigod.github.io/OmitMeter/) · [Reproduce the example](docs/try-it.md#new-module) · [Read the source](standalone/omitmeter.py) · [Try it on your next commits](docs/pilot.md)
+[Illustrated walkthrough](https://0xdemigod.github.io/OmitMeter/) · [Reproduce the example (macOS, Linux or Git Bash)](docs/try-it.md#new-module) · [Read the pinned source](https://github.com/0xDemigod/OmitMeter/blob/ac2ab1846c5b38250958e7765c1d617a06560e81/standalone/omitmeter.py) · [Try it on your next commits](docs/pilot.md)
 
 ## Reading the result
 
