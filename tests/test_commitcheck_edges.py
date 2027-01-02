@@ -522,6 +522,58 @@ class ForgottenFileTests(CommitCheckTests):
         self.write({"totals.py": TOTALS})
         self.only("totals.py", "app.py", 2)
 
+    def test_absolute_availability_does_not_spare_relative_import(self):
+        self.commit({"shop/__init__.py": ""})
+        guard = ("from importlib.util import find_spec\nif find_spec('collision_probe'):\n"
+                 "    import collision_probe\n")
+        self.stage({"shop/cart.py": guard + "__import__('collision_probe', globals(), level=1)\n",
+                    "shop/ordinary.py": guard + "from .collision_probe import VALUE\n",
+                    "shop/spare.py": "from importlib.util import find_spec\n"
+                                     "if find_spec('.extra', __package__):\n    from .extra import VALUE\n",
+                    "shop/optional.py": "try:\n    __import__('extra', globals(), level=1)\nexcept ImportError:\n    pass\n"})
+        self.write({"collision_probe.py": "VALUE = 7\n", "shop/collision_probe.py": "VALUE = 42\n",
+                    "shop/extra.py": "VALUE = 99\n"})
+        self.assertEqual(self.warnings(), [("shop/collision_probe.py", "untracked", "shop/cart.py", 4),
+                                           ("shop/collision_probe.py", "untracked", "shop/ordinary.py", 4)])
+        self.assertEqual(set(self.notes()), {("collision_probe.py", "optional"), ("shop/extra.py", "optional")})
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "shop/collision_probe.py")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+        self.assertEqual(set(self.notes()), {("collision_probe.py", "optional"), ("shop/extra.py", "optional")})
+
+    def test_explicit_absolute_builtin_import_with_keyword_spread(self):
+        self.commit({"shop/__init__.py": ""})
+        self.stage({"app.py": "__import__('totals', level=0, **{})\n",
+                    "shop/explicit.py": "options = {'globals': globals()}\n__import__('leaf', level=0, **options)\n",
+                    "shop/implicit.py": "__import__('other', **options)\n",
+                    "shop/positive.py": "__import__('extra', globals(), level=1, **options)\n"})
+        self.write({"totals.py": TOTALS, "leaf.py": "VALUE = 1\n", "other.py": "VALUE = 2\n",
+                    "shop/extra.py": "VALUE = 3\n", "extra.py": "VALUE = 4\n"})
+        self.assertEqual(self.warnings(), [("leaf.py", "untracked", "shop/explicit.py", 2),
+                                           ("totals.py", "untracked", "app.py", 1)])
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "leaf.py", "totals.py")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_literal_builtin_relative_import_with_absolute_decoy(self):
+        self.commit({"shop/__init__.py": "", "shop/sub/__init__.py": "", "totals.py": "VALUE = 0\n"})
+        self.stage({"shop/sub/__init__.py": "__import__('catalog', globals(), level=1)\n",
+                    "shop/sub/cart.py": "__import__('totals', globals(), locals(), (), 2)\n",
+                    "shop/sub/summary.py": "__import__(name='totals', globals=globals(), level=2)\n",
+                    "shop/sub/plain.py": "__import__('totals', level=0)\n",
+                    "shop/sub/optional.py": "try:\n    __import__('extra', globals(), level=2)\nexcept ImportError:\n    pass\n"})
+        self.write({"shop/totals.py": "VALUE = 1\n", "shop/extra.py": "VALUE = 2\n", "shop/sub/catalog.py": "VALUE = 3\n"})
+        self.assertEqual(self.warnings(), [("shop/sub/catalog.py", "untracked", "shop/sub/__init__.py", 1),
+                                           ("shop/totals.py", "untracked", "shop/sub/cart.py", 1),
+                                           ("shop/totals.py", "untracked", "shop/sub/summary.py", 1)])
+        self.assertIn(("shop/extra.py", "optional"), self.notes())
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "shop/totals.py", "shop/sub/catalog.py")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
     def test_untracked_directory_link_is_a_note(self):
         self.stage({"app.py": "from ln.q import b\n"})
         self.write({"real/q.py": "b = 1\n"})

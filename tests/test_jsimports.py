@@ -210,6 +210,91 @@ class CompilerOptionTests(unittest.TestCase):
         self.assertEqual(jsimports.exact_aliases("app/tsconfig.json", files.get), {"@core": ["app/src/core.ts"]})
 
 
+class ExactAliasTests(unittest.TestCase):
+    def test_exact_key_wins_regardless_of_order(self):
+        for exact_first in (False, True):
+            paths = [("@core*", ["./old.ts"]), ("@core", ["./new.ts"])]
+            imports = [("#core*", {"default": "./old.js"}), ("#core", {"default": "./new.js"})]
+            exports = [("./core*", {"default": "./old.js"}), ("./core", {"default": "./new.js"})]
+            if exact_first:
+                paths.reverse()
+                imports.reverse()
+                exports.reverse()
+            with self.subTest(alias="paths", exact_first=exact_first):
+                repo = Repository({"tsconfig.json": {"compilerOptions": {"paths": dict(paths)}},
+                                   "old.ts": "", "new.ts": ""})
+                self.assertEqual(repo.loads("app.ts", "@core"), "new.ts")
+                self.assertEqual(repo.loads("app.ts", "@core-extra"), "old.ts")
+                wildcard = Repository({"tsconfig.json": {"compilerOptions": {"paths": {"@core*": ["./old.ts"]}}},
+                                       "old.ts": ""})
+                self.assertEqual(wildcard.loads("app.ts", "@core"), "old.ts")
+            with self.subTest(alias="imports", exact_first=exact_first):
+                repo = Repository({"package.json": {"type": "module", "imports": dict(imports)},
+                                   "old.js": "", "new.js": ""})
+                self.assertEqual(repo.loads("app.mjs", "#core"), "new.js")
+                self.assertEqual(repo.loads("app.mjs", "#core-extra"), "old.js")
+                self.assertEqual(repo.branches("app.mjs", "#core"), [("new.js", True)])
+            with self.subTest(alias="exports", exact_first=exact_first):
+                repo = Repository(package(dict(exports), **{"packages/kettle/old.js": "",
+                                                           "packages/kettle/new.js": ""}))
+                self.assertEqual(repo.loads("app.mjs", "@tea/kettle/core"), "packages/kettle/new.js")
+                self.assertEqual(repo.loads("app.mjs", "@tea/kettle/core-extra"), "packages/kettle/old.js")
+                self.assertEqual(repo.branches("app.mjs", "@tea/kettle/core"), [("packages/kettle/new.js", True)])
+
+
+class NodeWildcardTests(unittest.TestCase):
+    def test_package_patterns_require_a_nonempty_match(self):
+        for trailer in ("", ".js"):
+            # Compiler paths permit the empty match, including before a suffix.
+            with self.subTest(alias="paths", trailer=trailer):
+                repo = Repository({"tsconfig.json": {"compilerOptions": {"paths": {"@core*" + trailer: ["./old.ts"]}}},
+                                   "old.ts": ""})
+                self.assertEqual(repo.loads("app.ts", "@core" + trailer), "old.ts")
+                self.assertEqual(repo.loads("app.ts", "@core-extra" + trailer), "old.ts")
+            with self.subTest(alias="imports", trailer=trailer):
+                imports = {"#core*" + trailer: {"default": "./old.js"}}
+                repo = Repository({"package.json": {"type": "module", "imports": imports}, "old.js": ""})
+                self.assertEqual(repo.tiers("app.mjs", "#core" + trailer), "alias")
+                self.assertEqual(repo.branches("app.mjs", "#core" + trailer), [])
+                self.assertEqual(repo.loads("app.mjs", "#core-extra" + trailer), "old.js")
+                self.assertEqual(repo.branches("app.mjs", "#core-extra" + trailer), [("old.js", True)])
+            with self.subTest(alias="exports", trailer=trailer):
+                exports = {"./core*" + trailer: {"default": "./old.js"}}
+                repo = Repository(package(exports, **{"packages/kettle/old.js": ""}))
+                self.assertIsNone(repo.tiers("app.mjs", "@tea/kettle/core" + trailer))
+                self.assertEqual(repo.branches("app.mjs", "@tea/kettle/core" + trailer), [])
+                self.assertEqual(repo.loads("app.mjs", "@tea/kettle/core-extra" + trailer), "packages/kettle/old.js")
+                self.assertEqual(repo.branches("app.mjs", "@tea/kettle/core-extra" + trailer), [("packages/kettle/old.js", True)])
+
+    def test_equal_prefix_prefers_longer_package_suffix(self):
+        for specific_first in (False, True):
+            paths = [("@core*", ["./generic.ts"]), ("@core*.js", ["./specific.ts"])]
+            imports = [("#core*", {"default": "./generic.js"}), ("#core*.js", {"default": "./specific.js"})]
+            exports = [("./core*", {"default": "./generic.js"}), ("./core*.js", {"default": "./specific.js"})]
+            if specific_first:
+                paths.reverse()
+                imports.reverse()
+                exports.reverse()
+            with self.subTest(alias="paths", specific_first=specific_first):
+                repo = Repository({"tsconfig.json": {"compilerOptions": {"paths": dict(paths)}},
+                                   "generic.ts": "", "specific.ts": ""})
+                self.assertEqual(repo.loads("app.ts", "@core-extra.js"), "specific.ts" if specific_first else "generic.ts")
+            with self.subTest(alias="imports", specific_first=specific_first):
+                repo = Repository({"package.json": {"type": "module", "imports": dict(imports)},
+                                   "generic.js": "", "specific.js": ""})
+                self.assertEqual(repo.loads("app.mjs", "#core-extra.js"), "specific.js")
+                self.assertEqual(repo.branches("app.mjs", "#core-extra.js"), [("specific.js", True)])
+                self.assertEqual(repo.loads("app.mjs", "#core-extra.txt"), "generic.js")
+                self.assertEqual(repo.loads("app.mjs", "#core.js"), "generic.js")
+            with self.subTest(alias="exports", specific_first=specific_first):
+                repo = Repository(package(dict(exports), **{"packages/kettle/generic.js": "",
+                                                           "packages/kettle/specific.js": ""}))
+                self.assertEqual(repo.loads("app.mjs", "@tea/kettle/core-extra.js"), "packages/kettle/specific.js")
+                self.assertEqual(repo.branches("app.mjs", "@tea/kettle/core-extra.js"), [("packages/kettle/specific.js", True)])
+                self.assertEqual(repo.loads("app.mjs", "@tea/kettle/core-extra.txt"), "packages/kettle/generic.js")
+                self.assertEqual(repo.loads("app.mjs", "@tea/kettle/core.js"), "packages/kettle/generic.js")
+
+
 class WorkspaceTests(unittest.TestCase):
     def members(self, globs, *folders):
         manifests = {f"{folder}/package.json": json.dumps({"name": folder}) for folder in folders}

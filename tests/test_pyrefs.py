@@ -228,6 +228,53 @@ class ImportTests(PyrefsTests):
             with self.subTest(path=path, call=call):
                 self.assertEqual(self.modules(f"n = 'x'\n{call}\n", path), [module])
 
+    def test_literal_builtin_relative_imports(self):
+        for call in (
+                "__import__('totals', globals(), locals(), (), 2)",
+                "__import__(name='totals', globals=globals(), level=1)",
+                "__import__('totals', level=0)"):
+            with self.subTest(call=call):
+                found = collect(call, "shop/sub/cart.py")
+                self.assertEqual((found.refs, found.patterns, found.dynamic), ((), (), 0))
+
+        found = collect("__import__(name='totals')", "shop/sub/cart.py")
+        self.assertEqual((found.refs, found.dynamic), ((pyimports.Ref(1, 0, "totals", (), False),), 0))
+        found = collect("__import__(name='totals', level=0)", "shop/sub/cart.py")
+        self.assertEqual((found.refs, found.dynamic), ((), 1))
+
+    def test_explicit_absolute_level_with_keyword_spread(self):
+        for call in ("__import__('totals', level=0, **{})",
+                     "__import__('totals', level=0, **options)",
+                     "__import__('totals', globals(), locals(), (), 0, **options)",
+                     "__import__('totals', level=False, **options)"):
+            with self.subTest(call=call):
+                found = collect(call, "shop/cart.py")
+                self.assertEqual((found.refs, found.patterns, found.dynamic), ((), (), 0))
+        for call in ("__import__('totals', **options)",
+                     "__import__('totals', globals(), level=1, **options)",
+                     "__import__('totals', level=n, **options)",
+                     "__import__('totals', level=0.0, **options)",
+                     "__import__('totals', *args, level=0)"):
+            with self.subTest(call=call):
+                found = collect(call, "shop/cart.py")
+                self.assertEqual((found.refs, found.patterns, found.dynamic), ((), (), 1))
+
+    def test_unresolved_builtin_relative_imports(self):
+        for call in (
+                "__import__('totals', globals(), level=n)",
+                "__import__('totals', {'__package__': 'outside'}, level=2)",
+                "__import__('totals', globals(), **options)",
+                "__import__('totals', *args)",
+                "globals = factory\n__import__('totals', globals(), level=2)",
+                "__package__ = 'another'\n__import__('totals', globals(), level=2)",
+                "__import__('totals', globals(), level=-1)",
+                "__import__('totals', globals(), level=1.0)",
+                "__import__('', globals(), fromlist=('totals',), level=2)",
+                "def __import__(*args): pass\n__import__('totals', globals(), level=2)"):
+            with self.subTest(call=call):
+                found = collect(call, "shop/sub/cart.py")
+                self.assertEqual((found.refs, found.patterns, found.dynamic), ((), (), 1))
+
     def test_names_that_are_not_known(self):
         for call in ("import_module('.x')", "import_module('.x', __name__)", "import_module('.x', package)",
                      "import_module('...x', 'a.b')", "__import__(n, globals(), locals(), [], 1)",
