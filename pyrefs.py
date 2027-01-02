@@ -786,12 +786,15 @@ def _pattern(code, line, level, name):
 def _computed_imports(code):
     """(imports, patterns, number of unknown ones) for import_module() and __import__() that pyimports cannot read."""
     refs, patterns, dynamic = [], [], 0
-    calls = [call for call in code.calls("import_module", "__import__") if not pyimports._literal_module(call)]
+    calls = code.calls("import_module", "__import__")
+    known = pyimports._literal_imports(code.nodes, calls)
+    calls = [call for call in calls if id(call) not in known]
     optional = code.optional("ImportError", "ModuleNotFoundError") if calls else ()
     for call in calls:
         package, unknown = code.texts(_argument(call, 1, "package"))[0], False
-        # The fifth argument of __import__() is a level.
-        for text in [_HOLE] if _argument(call, 4, "level") else code.texts(_argument(call, 0, "name")):
+        # An unresolved level or expansion in __import__() may change the package.
+        relative = _argument(call, 4, "level") or (_last_name(call) == "__import__" and _spread(call))
+        for text in [_HOLE] if relative else code.texts(_argument(call, 0, "name")):
             level, name = _imported_name(text, package)
             if pyimports._MODULE_NAME.fullmatch(name):
                 spared = id(call) in optional or text in code.looked_up
