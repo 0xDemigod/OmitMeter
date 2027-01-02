@@ -2871,17 +2871,62 @@ def _load_pyimports():
         return value if isinstance(value, str) and _MODULE_NAME.fullmatch(value) else None
 
 
+    def _literal_imports(nodes, calls=None):
+        """Literal import calls, including a built-in __import__ relative to this package."""
+        known, bound_names = {}, None
+        parameters = ("name", "globals", "locals", "fromlist", "level")
+        for call in of(nodes, ast.Call) if calls is None else calls:
+            name = _call_name(call)
+            if name not in ("import_module", "__import__"):
+                continue
+            module, level = _literal_module(call), 0
+            if name == "__import__":
+                if len(call.args) > len(parameters) or any(isinstance(arg, ast.Starred) for arg in call.args):
+                    continue
+                given = dict(zip(parameters, call.args))
+                keywords = [word for word in call.keywords if word.arg is not None]
+                if any(word.arg not in parameters or word.arg in given for word in keywords):
+                    continue
+                given.update((word.arg, word.value) for word in keywords)
+                if len(given) != len(call.args) + len(keywords):
+                    continue
+                if "level" in given:
+                    level = getattr(given["level"], "value", None)
+                    if not isinstance(level, int) or not 0 <= level <= _MOST_PARTS:
+                        continue
+                # A keyword expansion cannot replace an explicit zero level on a successful call.
+                if len(keywords) != len(call.keywords) and ("level" not in given or level != 0):
+                    continue
+                if level:
+                    context = given.get("globals")
+                    if not (isinstance(call.func, ast.Name) and isinstance(context, ast.Call)
+                            and isinstance(context.func, ast.Name) and context.func.id == "globals"
+                            and not context.args and not context.keywords):
+                        continue
+                    if bound_names is None:
+                        bound_names = _bound_names(nodes)
+                    if any(bound_names.get(name) for name in ("__import__", "globals", "__package__", "__spec__", "__name__")):
+                        continue
+                    value = getattr(given.get("name"), "value", None)
+                    module = value if isinstance(value, str) and _MODULE_NAME.fullmatch(value) else None
+            if module:
+                known[id(call)] = (int(level), module)
+        return known
+
+
     def _without_need(nodes, refs):
         """The same imports, optional if the code puts that module in place itself or looks for it first."""
         supplied = {_literal_module(node) for node in of(nodes, ast.Call) if _call_name(node) in ("find_spec", "importorskip")}
         supplied |= _stubbed(nodes)
-        return [ref._replace(optional=ref.optional or ref.module in supplied or any(
+        # A supplied absolute name is not the same module as a relative name.
+        return [ref if ref.level else ref._replace(optional=ref.optional or ref.module in supplied or any(
             f"{ref.module}.{name}" in supplied for name in ref.names)) for ref in refs] if supplied else refs
 
 
     def _imports(nodes):
         optional = _guarded(nodes, _IMPORT_ERRORS) | _conditional(nodes)
         refs, dynamic = [], 0
+        known = _literal_imports(nodes)
         for node in of(nodes, ast.Import, ast.ImportFrom, ast.Call):
             if isinstance(node, ast.Import):
                 refs.extend(Ref(node.lineno, 0, alias.name, (), id(node) in optional) for alias in node.names)
@@ -2889,9 +2934,10 @@ def _load_pyimports():
                 names = tuple(alias.name for alias in node.names if alias.name != "*")
                 refs.append(Ref(node.lineno, node.level, node.module or "", names, id(node) in optional))
             elif _call_name(node) in ("import_module", "__import__"):
-                module = _literal_module(node)
-                if module:
-                    refs.append(Ref(node.lineno, 0, module, (), id(node) in optional))
+                literal = known.get(id(node))
+                if literal:
+                    level, module = literal
+                    refs.append(Ref(node.lineno, level, module, (), id(node) in optional))
                 else:
                     dynamic += 1
         return sorted(ref for ref in refs if len(ref.module) < _LONGEST_NAME), dynamic, optional
@@ -4004,22 +4050,28 @@ def _load_jsimports():
         return known[config]
 
 
-    def _match(spec, patterns):
-        """The most specific pattern for a name, and what its star stands for, or None."""
+    def _match(spec, patterns, *, allow_empty_star=True):
+        """An exact key first, or the most specific wildcard pattern and its matched part."""
         best = None
         for pattern in patterns:
             prefix, star, suffix = pattern.partition("*")
-            if star:
-                matched = spec.startswith(prefix) and spec.endswith(suffix) and len(spec) >= len(prefix + suffix)
-            else:
-                matched = spec == pattern
-            if matched and (best is None or len(prefix) > best[0]):
-                best = len(prefix), pattern, spec[len(prefix):len(spec) - len(suffix)] if star else ""
+            if not star:
+                if spec == pattern:
+                    return pattern, ""
+                continue
+            # Unlike compiler paths, package imports and exports require a nonempty match for '*'.
+            minimum = len(prefix) + len(suffix) + (0 if allow_empty_star else 1)
+            matched = spec.startswith(prefix) and spec.endswith(suffix) and len(spec) >= minimum
+            # Package patterns break equal-prefix ties by longer suffix; compiler paths keep their order.
+            rank = len(prefix), len(suffix) if not allow_empty_star else 0
+            if matched and (best is None or rank > best[0]):
+                best = rank, pattern, spec[len(prefix):len(spec) - len(suffix)]
         return best and best[1:]
 
 
-    def _alias_bases(spec, paths, root):
-        match = _match(spec, [pattern for pattern, targets in paths.items() if isinstance(targets, list)])
+    def _alias_bases(spec, paths, root, *, allow_empty_star=True):
+        match = _match(spec, [pattern for pattern, targets in paths.items() if isinstance(targets, list)],
+                       allow_empty_star=allow_empty_star)
         if match is None:
             return None
         bases = [_join(root or "", t.replace("*", match[1])) for t in paths[match[0]] if isinstance(t, str)]
@@ -4208,7 +4260,8 @@ def _load_jsimports():
             return [directory + rest]
         if not isinstance(exports, dict) or not any(key.startswith(".") for key in exports):
             exports = {".": exports}
-        return _alias_bases("." + rest, {key: _targets(value) for key, value in exports.items()}, directory)
+        return _alias_bases("." + rest, {key: _targets(value) for key, value in exports.items()}, directory,
+                            allow_empty_star=False)
 
 
     def _above(path):
@@ -4253,7 +4306,7 @@ def _load_jsimports():
                 entries = {".": entries}
         else:
             return []
-        match = _match(key, entries) if isinstance(entries, dict) else None
+        match = _match(key, entries, allow_empty_star=False) if isinstance(entries, dict) else None
         value = entries[match[0]] if match else None
         if not isinstance(value, (dict, list)) or _compiler_bases(importer, spec, read, exists, cache) is not None:
             return []
@@ -4385,7 +4438,7 @@ def _load_jsimports():
                 key = posixpath.dirname(importer), "imports"
                 if key not in cache:
                     cache[key] = _imports_map(importer, read)
-                bases = _alias_bases(spec, *cache[key][1:])
+                bases = _alias_bases(spec, *cache[key][1:], allow_empty_star=False)
             if bases is None and package_name(spec) in packages:
                 bases = _workspace_bases(spec, packages[package_name(spec)], read)
             if bases is None:
@@ -5189,12 +5242,15 @@ def _load_pyrefs():
     def _computed_imports(code):
         """(imports, patterns, number of unknown ones) for import_module() and __import__() that pyimports cannot read."""
         refs, patterns, dynamic = [], [], 0
-        calls = [call for call in code.calls("import_module", "__import__") if not pyimports._literal_module(call)]
+        calls = code.calls("import_module", "__import__")
+        known = pyimports._literal_imports(code.nodes, calls)
+        calls = [call for call in calls if id(call) not in known]
         optional = code.optional("ImportError", "ModuleNotFoundError") if calls else ()
         for call in calls:
             package, unknown = code.texts(_argument(call, 1, "package"))[0], False
-            # The fifth argument of __import__() is a level.
-            for text in [_HOLE] if _argument(call, 4, "level") else code.texts(_argument(call, 0, "name")):
+            # An unresolved level or expansion in __import__() may change the package.
+            relative = _argument(call, 4, "level") or (_last_name(call) == "__import__" and _spread(call))
+            for text in [_HOLE] if relative else code.texts(_argument(call, 0, "name")):
                 level, name = _imported_name(text, package)
                 if pyimports._MODULE_NAME.fullmatch(name):
                     spared = id(call) in optional or text in code.looked_up

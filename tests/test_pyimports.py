@@ -96,6 +96,25 @@ class SuppliedModuleTests(unittest.TestCase):
 class GuardTests(unittest.TestCase):
     """Imports that the code around them may do without."""
 
+    def test_absolute_availability_does_not_spare_relative_imports(self):
+        for supply in ("find_spec('leaf')", "importorskip('leaf')",
+                       "sys.modules['leaf'] = provided"):
+            with self.subTest(supply=supply):
+                text = supply + "\nimport leaf\nfrom .leaf import VALUE\n__import__('leaf', globals(), level=2)\n"
+                refs = pyimports.parse("shop/sub/cart.py", text).refs
+                self.assertEqual([(ref.level, ref.optional) for ref in refs], [(0, True), (1, False), (2, False)])
+        text = "find_spec('leaf.child')\nfrom leaf import child\nfrom .leaf import child\n"
+        refs = pyimports.parse("shop/cart.py", text).refs
+        self.assertEqual([(ref.level, ref.optional) for ref in refs], [(0, True), (1, False)])
+
+    def test_relative_scoped_guards_still_spare_imports(self):
+        for guard in ("if find_spec('.leaf', __package__):\n    from .leaf import VALUE\n",
+                      "if find_spec('shop.leaf'):\n    __import__('leaf', globals(), level=1)\n",
+                      "try:\n    __import__('leaf', globals(), level=1)\nexcept ImportError:\n    pass\n"):
+            with self.subTest(guard=guard):
+                refs = pyimports.parse("shop/cart.py", "find_spec('leaf')\n" + guard).refs
+                self.assertEqual([(ref.level, ref.optional) for ref in refs], [(1, True)])
+
     def test_nested_blocks(self):
         for text, expected in (
                 ("try:\n try:\n  import a\n except ValueError:\n  pass\nexcept ImportError:\n import b\n", ["b"]),
@@ -175,6 +194,55 @@ class RelativeImportTests(unittest.TestCase):
         known = committed | set(untracked)
         folders = {path[:i] for path in known for i, char in enumerate(path) if char == "/"}
         return pyimports.stems(source, level, module, known, folders.__contains__, committed, pyimports.projects(committed), requires=requires)
+
+    def test_literal_builtin_relative_imports(self):
+        for call, level in (
+                ("__import__('totals')", 0), ("__import__('totals', level=0)", 0),
+                ("__import__('totals', globals(), locals(), (), 2)", 2),
+                ("__import__('totals', globals=globals(), level=1)", 1),
+                ("__import__('totals', globals(), level=True)", 1),
+                ("__import__(name='totals', globals=globals(), level=2)", 2)):
+            with self.subTest(call=call):
+                refs = pyimports.parse("shop/sub/cart.py", call).refs
+                self.assertEqual(refs, [pyimports.Ref(1, level, "totals", (), False)])
+        self.assertEqual(pyimports.parse("shop/sub/cart.py", "__import__(name='totals')").refs, [])
+        self.assertEqual(pyimports.parse("shop/sub/cart.py", "__import__(name='totals', level=0)").refs, [])
+        guarded = "try:\n    __import__('totals', globals(), level=2)\nexcept ImportError:\n    pass\n"
+        self.assertEqual(pyimports.parse("shop/sub/cart.py", guarded).refs,
+                         [pyimports.Ref(2, 2, "totals", (), True)])
+
+    def test_explicit_absolute_level_with_keyword_spread(self):
+        for call in ("__import__('totals', level=0, **{})",
+                     "__import__('totals', level=0, **options)",
+                     "__import__('totals', globals(), locals(), (), 0, **options)",
+                     "__import__('totals', level=False, **options)"):
+            with self.subTest(call=call):
+                result = pyimports.parse("shop/cart.py", call)
+                self.assertEqual((result.refs, result.dynamic), ([pyimports.Ref(1, 0, "totals", (), False)], 0))
+        for call in ("__import__('totals', **options)",
+                     "__import__('totals', globals(), level=1, **options)",
+                     "__import__('totals', level=n, **options)",
+                     "__import__('totals', level=0.0, **options)",
+                     "__import__('totals', *args, level=0)"):
+            with self.subTest(call=call):
+                result = pyimports.parse("shop/cart.py", call)
+                self.assertEqual((result.refs, result.dynamic), ([], 1))
+
+    def test_unresolved_builtin_relative_imports(self):
+        for call in (
+                "__import__('totals', globals(), level=n)",
+                "__import__('totals', {'__package__': 'outside'}, level=2)",
+                "__import__('totals', globals(), **options)",
+                "__import__('totals', *args)",
+                "globals = factory\n__import__('totals', globals(), level=2)",
+                "__package__ = 'another'\n__import__('totals', globals(), level=2)",
+                "__import__('totals', globals(), level=-1)",
+                "__import__('totals', globals(), level=1.0)",
+                "__import__('', globals(), fromlist=('totals',), level=2)",
+                "def __import__(*args): pass\n__import__('totals', globals(), level=2)"):
+            with self.subTest(call=call):
+                result = pyimports.parse("shop/sub/cart.py", call)
+                self.assertEqual((result.refs, result.dynamic), ([], 1))
 
     def test_part_in_another_project(self):
         own, other = "reports/src/borewold/units/pressure", "units/borewold/units/pressure"

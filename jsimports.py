@@ -736,22 +736,28 @@ def _options(config, read, known, depth=0):
     return known[config]
 
 
-def _match(spec, patterns):
-    """The most specific pattern for a name, and what its star stands for, or None."""
+def _match(spec, patterns, *, allow_empty_star=True):
+    """An exact key first, or the most specific wildcard pattern and its matched part."""
     best = None
     for pattern in patterns:
         prefix, star, suffix = pattern.partition("*")
-        if star:
-            matched = spec.startswith(prefix) and spec.endswith(suffix) and len(spec) >= len(prefix + suffix)
-        else:
-            matched = spec == pattern
-        if matched and (best is None or len(prefix) > best[0]):
-            best = len(prefix), pattern, spec[len(prefix):len(spec) - len(suffix)] if star else ""
+        if not star:
+            if spec == pattern:
+                return pattern, ""
+            continue
+        # Unlike compiler paths, package imports and exports require a nonempty match for '*'.
+        minimum = len(prefix) + len(suffix) + (0 if allow_empty_star else 1)
+        matched = spec.startswith(prefix) and spec.endswith(suffix) and len(spec) >= minimum
+        # Package patterns break equal-prefix ties by longer suffix; compiler paths keep their order.
+        rank = len(prefix), len(suffix) if not allow_empty_star else 0
+        if matched and (best is None or rank > best[0]):
+            best = rank, pattern, spec[len(prefix):len(spec) - len(suffix)]
     return best and best[1:]
 
 
-def _alias_bases(spec, paths, root):
-    match = _match(spec, [pattern for pattern, targets in paths.items() if isinstance(targets, list)])
+def _alias_bases(spec, paths, root, *, allow_empty_star=True):
+    match = _match(spec, [pattern for pattern, targets in paths.items() if isinstance(targets, list)],
+                   allow_empty_star=allow_empty_star)
     if match is None:
         return None
     bases = [_join(root or "", t.replace("*", match[1])) for t in paths[match[0]] if isinstance(t, str)]
@@ -940,7 +946,8 @@ def _workspace_bases(spec, directory, read):
         return [directory + rest]
     if not isinstance(exports, dict) or not any(key.startswith(".") for key in exports):
         exports = {".": exports}
-    return _alias_bases("." + rest, {key: _targets(value) for key, value in exports.items()}, directory)
+    return _alias_bases("." + rest, {key: _targets(value) for key, value in exports.items()}, directory,
+                        allow_empty_star=False)
 
 
 def _above(path):
@@ -985,7 +992,7 @@ def branches(importer, ref, read, exists, packages, cache):
             entries = {".": entries}
     else:
         return []
-    match = _match(key, entries) if isinstance(entries, dict) else None
+    match = _match(key, entries, allow_empty_star=False) if isinstance(entries, dict) else None
     value = entries[match[0]] if match else None
     if not isinstance(value, (dict, list)) or _compiler_bases(importer, spec, read, exists, cache) is not None:
         return []
@@ -1117,7 +1124,7 @@ def resolve(importer, spec, read, exists, packages, cache):
             key = posixpath.dirname(importer), "imports"
             if key not in cache:
                 cache[key] = _imports_map(importer, read)
-            bases = _alias_bases(spec, *cache[key][1:])
+            bases = _alias_bases(spec, *cache[key][1:], allow_empty_star=False)
         if bases is None and package_name(spec) in packages:
             bases = _workspace_bases(spec, packages[package_name(spec)], read)
         if bases is None:

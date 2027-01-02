@@ -207,17 +207,62 @@ def _literal_module(call):
     return value if isinstance(value, str) and _MODULE_NAME.fullmatch(value) else None
 
 
+def _literal_imports(nodes, calls=None):
+    """Literal import calls, including a built-in __import__ relative to this package."""
+    known, bound_names = {}, None
+    parameters = ("name", "globals", "locals", "fromlist", "level")
+    for call in of(nodes, ast.Call) if calls is None else calls:
+        name = _call_name(call)
+        if name not in ("import_module", "__import__"):
+            continue
+        module, level = _literal_module(call), 0
+        if name == "__import__":
+            if len(call.args) > len(parameters) or any(isinstance(arg, ast.Starred) for arg in call.args):
+                continue
+            given = dict(zip(parameters, call.args))
+            keywords = [word for word in call.keywords if word.arg is not None]
+            if any(word.arg not in parameters or word.arg in given for word in keywords):
+                continue
+            given.update((word.arg, word.value) for word in keywords)
+            if len(given) != len(call.args) + len(keywords):
+                continue
+            if "level" in given:
+                level = getattr(given["level"], "value", None)
+                if not isinstance(level, int) or not 0 <= level <= _MOST_PARTS:
+                    continue
+            # A keyword expansion cannot replace an explicit zero level on a successful call.
+            if len(keywords) != len(call.keywords) and ("level" not in given or level != 0):
+                continue
+            if level:
+                context = given.get("globals")
+                if not (isinstance(call.func, ast.Name) and isinstance(context, ast.Call)
+                        and isinstance(context.func, ast.Name) and context.func.id == "globals"
+                        and not context.args and not context.keywords):
+                    continue
+                if bound_names is None:
+                    bound_names = _bound_names(nodes)
+                if any(bound_names.get(name) for name in ("__import__", "globals", "__package__", "__spec__", "__name__")):
+                    continue
+                value = getattr(given.get("name"), "value", None)
+                module = value if isinstance(value, str) and _MODULE_NAME.fullmatch(value) else None
+        if module:
+            known[id(call)] = (int(level), module)
+    return known
+
+
 def _without_need(nodes, refs):
     """The same imports, optional if the code puts that module in place itself or looks for it first."""
     supplied = {_literal_module(node) for node in of(nodes, ast.Call) if _call_name(node) in ("find_spec", "importorskip")}
     supplied |= _stubbed(nodes)
-    return [ref._replace(optional=ref.optional or ref.module in supplied or any(
+    # A supplied absolute name is not the same module as a relative name.
+    return [ref if ref.level else ref._replace(optional=ref.optional or ref.module in supplied or any(
         f"{ref.module}.{name}" in supplied for name in ref.names)) for ref in refs] if supplied else refs
 
 
 def _imports(nodes):
     optional = _guarded(nodes, _IMPORT_ERRORS) | _conditional(nodes)
     refs, dynamic = [], 0
+    known = _literal_imports(nodes)
     for node in of(nodes, ast.Import, ast.ImportFrom, ast.Call):
         if isinstance(node, ast.Import):
             refs.extend(Ref(node.lineno, 0, alias.name, (), id(node) in optional) for alias in node.names)
@@ -225,9 +270,10 @@ def _imports(nodes):
             names = tuple(alias.name for alias in node.names if alias.name != "*")
             refs.append(Ref(node.lineno, node.level, node.module or "", names, id(node) in optional))
         elif _call_name(node) in ("import_module", "__import__"):
-            module = _literal_module(node)
-            if module:
-                refs.append(Ref(node.lineno, 0, module, (), id(node) in optional))
+            literal = known.get(id(node))
+            if literal:
+                level, module = literal
+                refs.append(Ref(node.lineno, level, module, (), id(node) in optional))
             else:
                 dynamic += 1
     return sorted(ref for ref in refs if len(ref.module) < _LONGEST_NAME), dynamic, optional

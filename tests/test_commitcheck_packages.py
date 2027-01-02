@@ -210,6 +210,74 @@ class MappingTests(ReferenceTests):
                   {"package.json": '{"imports": {"#*": "./src/*.js", "#flags": "./config/flags.js"}}\n'},
                   ("package.json", "unstaged", "src/app.js", 1))
 
+    def test_exact_mapping_before_equal_prefix_wildcard(self):
+        for language, spec, config in (("js", "#core", "package.json"),
+                                       ("ts", "@core", "tsconfig.json")):
+            new, old, importer = (f"{name}.{language}" for name in ("new", "old", "app"))
+            source = "export const value = 1;\n"
+            for exact_first in (False, True):
+                entries = [(spec + "*", "./" + old), (spec, "./" + new)]
+                if exact_first:
+                    entries.reverse()
+                mapping = dict(entries)
+                data = ({"type": "module", "imports": mapping} if language == "js" else
+                        {"compilerOptions": {"paths": {key: [path] for key, path in mapping.items()}}})
+                for missing, present in ((new, old), (old, new)):
+                    with self.subTest(language=language, exact_first=exact_first, missing=missing):
+                        self.setUp()
+                        expected = [(new, "untracked", importer, 1)] if missing == new else []
+                        self.case({config: json.dumps(data), present: source},
+                                  {importer: f"import {{ value }} from '{spec}';\n"},
+                                  {missing: source}, *expected)
+                        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+
+    def test_node_package_patterns_require_a_nonempty_match(self):
+        for category in ("imports", "exports"):
+            for trailer in ("", ".js"):
+                for matched in ("", "-extra"):
+                    with self.subTest(category=category, trailer=trailer, matched=matched):
+                        self.setUp()
+                        if category == "imports":
+                            folder, spec = "", "#core" + matched + trailer
+                            head = {"package.json": json.dumps({"type": "module", "imports": {
+                                "#core*" + trailer: "./old.js"}})}
+                        else:
+                            folder, spec = "packages/ui/", "@s/ui/core" + matched + trailer
+                            head = {**ROOT, folder + "package.json": package("@s/ui", exports={
+                                "./core*" + trailer: "./old.js"})}
+                        target, importer = folder + "old.js", folder + "app.js"
+                        expected = [(target, "untracked", importer, 1)] if matched else []
+                        self.case(head, {importer: f"import {{ value }} from '{spec}';\n"},
+                                  {target: "export const value = 1;\n"}, *expected)
+                        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_node_package_patterns_prefer_longer_suffix(self):
+        source = "export const value = 1;\n"
+        for category in ("imports", "exports"):
+            for specific_first in (False, True):
+                entries = [("core*", "./generic.js"), ("core*.js", "./specific.js")]
+                if specific_first:
+                    entries.reverse()
+                for missing, present in (("specific.js", "generic.js"), ("generic.js", "specific.js")):
+                    with self.subTest(category=category, specific_first=specific_first, missing=missing):
+                        self.setUp()
+                        if category == "imports":
+                            folder, spec = "", "#core-extra.js"
+                            head = {"package.json": json.dumps({"type": "module", "imports": {
+                                "#" + key: value for key, value in entries}})}
+                        else:
+                            folder, spec = "packages/ui/", "@s/ui/core-extra.js"
+                            head = {**ROOT, folder + "package.json": package("@s/ui", exports={
+                                "./" + key: value for key, value in entries})}
+                        importer = folder + "app.js"
+                        expected = [(folder + missing, "untracked", importer, 1)] if missing == "specific.js" else []
+                        self.case({**head, folder + present: source},
+                                  {importer: f"import {{ value }} from '{spec}';\n"},
+                                  {folder + missing: source}, *expected)
+                        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+
     def test_base_config_in_another_folder(self):
         base = '{"compilerOptions": {"baseUrl": "..", "paths": %s}}\n'
         self.case({"config/base.json": "{}\n", "config/tsconfig.base.json": base % "{}",
