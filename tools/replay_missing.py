@@ -33,12 +33,14 @@ def git(repo, *args):
 
 
 def sample(repo, size, seed):
-    raw = git(repo, "log", "--no-merges", "--no-renames", "--name-status", "--format=%x01%H %P")
+    raw = git(repo, "log", "--no-merges", "--no-renames", "--name-status", "-z", "--format=%x00%H %P")
     plain, adding = [], []
-    for record in raw.split("\x01")[1:]:
-        header, *rows = record.splitlines()
+    # Git separates status/path pairs with NUL; the extra header NUL marks
+    # a commit boundary (including empty commits). Only the status has a newline prefix.
+    for record in raw.strip("\0").split("\0\0"):
+        header, *fields = record.split("\0")
         ids = header.split()
-        changes = [row.split("\t", 1) for row in rows if "\t" in row]
+        changes = [[kind.lstrip("\n"), path] for kind, path in zip(fields[::2], fields[1::2])]
         source = [(kind, path) for kind, path in changes if path.endswith(SOURCE)]
         if len(ids) != 2 or not source or len(changes) > 100:
             continue
@@ -122,8 +124,8 @@ def mistake(source, tools, commit, fix):
                        env=ENV, check=True, capture_output=True)
         git(repo, "checkout", "-qf", "--detach", commit)
         git(repo, "reset", "-q", "--soft", commit + "^")
-        added = [] if fix == "-" else git(repo, "diff", "--no-renames", "--diff-filter=A", "--name-only",
-                                          fix + "^", fix).splitlines()
+        added = [] if fix == "-" else git(repo, "diff", "--no-renames", "--diff-filter=A", "--name-only", "-z",
+                                          fix + "^", fix).split("\0")[:-1]
         for path in added:
             (repo / path).parent.mkdir(parents=True, exist_ok=True)
             (repo / path).write_text(git(repo, "show", f"{fix}:{path}"), encoding="utf-8")
