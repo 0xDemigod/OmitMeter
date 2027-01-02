@@ -76,6 +76,7 @@ Set `$tool` once in PowerShell (`python --version` must be 3.9 or later, and `gi
 ```powershell
 & {
     $ErrorActionPreference = 'Stop'
+    $PSNativeCommandUseErrorActionPreference = $false
     if (-not $tool -or -not (Test-Path -LiteralPath $tool -PathType Leaf)) {
         throw 'Set $tool as shown above.'
     }
@@ -121,17 +122,20 @@ Set `$tool` once in PowerShell (`python --version` must be 3.9 or later, and `gi
         if ($secondExit -ne 0) { throw "Expected exit 0, got $secondExit" }
         Write-Output "Demo folder: $repo"
     } finally {
-        if ($pushed) {
-            Pop-Location
-        }
-        foreach ($name in $gitVars) {
-            [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process')
+        try {
+            if ($pushed) {
+                Pop-Location
+            }
+        } finally {
+            foreach ($name in $gitVars) {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process')
+            }
         }
     }
 }
 ```
 
-The first `--check` prints the missing `shop/totals.py` warning and `exit=1`; after staging `shop/totals.py`, the second `--check` prints `Nothing missing found in 2 checked file(s).` and `exit=0`. Remove `$repo` with `Remove-Item -LiteralPath $repo -Recurse -Force` when finished.
+The first `--check` prints the missing `shop/totals.py` warning and `exit=1`; after staging `shop/totals.py`, the second `--check` prints `Nothing missing found in 2 checked file(s).` and `exit=0`. When finished, delete only the folder printed after `Demo folder:`.
 
 ## Unstaged test
 
