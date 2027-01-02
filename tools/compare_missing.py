@@ -19,8 +19,10 @@ ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", HOME=os.devnul
 
 
 def git(repo, *args):
+    # state() hashes .git too. Background maintenance can move a lock between reads.
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=Case", "-c",
-                    "user.email=case@example.test", *args], env=ENV, check=True,
+                    "user.email=case@example.test", "-c", "maintenance.auto=false",
+                    "-c", "gc.auto=0", *args], env=ENV, check=True,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
