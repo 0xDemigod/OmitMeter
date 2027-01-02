@@ -461,6 +461,11 @@
   }
   $('filter').onchange=filterTable;
   $('search').oninput=filterTable;
+  $('clear-filters').onclick=()=>{
+    $('search').value='';
+    $('filter').value='all';
+    filterTable();
+  };
   $('prev').onclick=()=>{if(page>0){--page;hideDetail();renderTable()}};
   $('next').onclick=()=>{if((page+1)*perPage<filtered.length){++page;hideDetail();renderTable()}};
   $('close').onclick=hideDetail;
