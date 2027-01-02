@@ -115,6 +115,116 @@ class UntrackedTests(CommitCheckTests):
         self.assertEqual([w[0] for w in self.warnings()], ["shop/totals.py"])
 
 
+class AlternateIndexTests(CommitCheckTests):
+    def setUp(self):
+        super().setUp()
+        self.commit({"shop/cart.py": "x = 1\n"})
+        self.stage({"shop/cart.py": USES, "shop/totals.py": TOTALS})
+        self.normal = self.root / ".git" / "index"
+        self.alternate = self.root / ".git" / "alternate test index"
+        self.git_with_index(str(self.alternate), "read-tree", "HEAD")
+        self.git_with_index(str(self.alternate), "add", "--", "shop/cart.py")
+
+    def git_with_index(self, value, *args):
+        env = dict(self.env, GIT_INDEX_FILE=value)
+        return subprocess.check_output(
+            ["git", "-C", str(self.root), "-c", "maintenance.auto=false",
+             "-c", "gc.auto=0", *args], env=env, timeout=30)
+
+    def run_with_index(self, value, *args, extra=None):
+        env = dict(self.env, GIT_INDEX_FILE=value, PYTHONIOENCODING="utf-8")
+        if extra:
+            env.update(extra)
+        return subprocess.run([sys.executable, "-B", str(TOOL), str(self.root), *args],
+                              cwd=self.root, env=env, capture_output=True, text=True,
+                              encoding="utf-8", timeout=30)
+
+    def index_state(self):
+        return [(p.read_bytes(), p.stat().st_mtime_ns) for p in (self.normal, self.alternate)]
+
+    def assert_refused(self, done):
+        self.assertEqual(done.returncode, 2, done.stderr)
+        self.assertEqual(done.stdout, "")
+        self.assertIn("GIT_INDEX_FILE", done.stderr)
+        self.assertNotIn(str(self.root), done.stderr)
+        self.assertNotIn(self.alternate.name, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+
+    def test_refuses_incomplete_alternate_when_normal_index_is_complete(self):
+        clean = self.run_tool("--check", "--json")
+        self.assertEqual(clean.returncode, 0, clean.stderr)
+        self.assertEqual(json.loads(clean.stdout)["missing"]["warnings"], [])
+        self.assertEqual(set(self.git("diff", "--cached", "--name-only").splitlines()),
+                         {b"shop/cart.py", b"shop/totals.py"})
+        values = [str(self.alternate), os.path.relpath(self.alternate, self.root)]
+        for value in values:
+            with self.subTest(value=value):
+                self.assertEqual(self.git_with_index(value, "diff", "--cached", "--name-only").splitlines(),
+                                 [b"shop/cart.py"])
+                before = self.index_state()
+                self.assert_refused(self.run_with_index(value, "--check", "--json"))
+                self.assertEqual(self.index_state(), before)
+
+    def test_refuses_complete_alternate_when_normal_index_is_incomplete(self):
+        self.git("reset", "-q", "--", "shop/totals.py")
+        value = str(self.alternate)
+        self.git_with_index(value, "add", "--", "shop/totals.py")
+        self.assertEqual(set(self.git_with_index(value, "diff", "--cached", "--name-only").splitlines()),
+                         {b"shop/cart.py", b"shop/totals.py"})
+        warned = self.run_tool("--check", "--json")
+        self.assertEqual(warned.returncode, 1, warned.stderr)
+        self.assertEqual([w["path"] for w in json.loads(warned.stdout)["missing"]["warnings"]],
+                         ["shop/totals.py"])
+        before = self.index_state()
+        self.assert_refused(self.run_with_index(value, "--check", "--json"))
+        self.assertEqual(self.index_state(), before)
+
+    def test_refuses_explicit_normal_index_and_empty_override(self):
+        # Git can supply its ordinary index even for an as-is commit hook.
+        # The CLI cannot establish supported manual mode from its pathname.
+        values = [str(self.normal), os.path.relpath(self.normal, self.root)]
+        for value in values:
+            self.assertEqual(set(self.git_with_index(value, "diff", "--cached", "--name-only").splitlines()),
+                             {b"shop/cart.py", b"shop/totals.py"})
+        before = self.index_state()
+        for value in values + ["", str(self.root / "nonexistent index"), str(self.root)]:
+            with self.subTest(value=value):
+                self.assert_refused(self.run_with_index(value, "--check", "--json"))
+                self.assertEqual(self.index_state(), before)
+
+    def test_other_repository_modes_do_not_emit_a_report_or_create_files(self):
+        snapshot = self.root.parent / "intent.json"
+        done = self.run_tool("--snapshot", str(snapshot), "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        checkpoint = (snapshot.read_bytes(), snapshot.stat().st_mtime_ns)
+        pending = self.root.parent / "pending.json"
+        report = self.root.parent / "report.html"
+        before = self.index_state()
+        for args in [("--json",), ("--classic", "--json"), ("--worktree", "--json"),
+                     ("--content", "--json"), ("--predict", "--json"),
+                     ("--verify", str(snapshot), "--json"),
+                     ("--snapshot", str(pending), "--json"), ("--html", str(report), "--json")]:
+            with self.subTest(args=args):
+                self.assert_refused(self.run_with_index(str(self.alternate), *args))
+                self.assertEqual(self.index_state(), before)
+                self.assertEqual((snapshot.read_bytes(), snapshot.stat().st_mtime_ns), checkpoint)
+                self.assertFalse(pending.exists())
+                self.assertFalse(report.exists())
+
+    def test_refuses_before_git_access_and_leaves_demo_help_available(self):
+        # A non-existent executable search path demonstrates early refusal.
+        unavailable = {"PATH": str(self.root.parent / "no executable search path")}
+        before = self.index_state()
+        self.assert_refused(self.run_with_index(str(self.alternate), "--check", "--json", extra=unavailable))
+        demo = self.run_with_index(str(self.alternate), "--demo", "--json", extra=unavailable)
+        self.assertEqual(demo.returncode, 0, demo.stderr)
+        self.assertEqual(json.loads(demo.stdout), json.loads(self.run_tool("--demo", "--json").stdout))
+        help_result = self.run_with_index(str(self.alternate), "--help", extra=unavailable)
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+        self.assertIn("usage:", help_result.stdout)
+        self.assertEqual(self.index_state(), before)
+
+
 class PartialStagingTests(CommitCheckTests):
     def test_name_that_only_exists_in_the_unstaged_copy(self):
         self.commit({"shop/totals.py": TOTALS, "shop/cart.py": "x = 1\n"})
@@ -344,6 +454,78 @@ class ScriptTests(CommitCheckTests):
         found = self.case("web/cart.js", "import { a } from './totals';\n",
                           {"web/totals.js": "export const a = 1;\n"})
         self.assertEqual(found, [("web/totals.js", 1)])
+
+    def test_unicode_space_paths_agree_in_terminal_and_json(self):
+        # These CJK characters have no canonical decomposition, so the exact
+        # filenames also work on filesystems that normalize Unicode.
+        importer = "src/entry 資料.mjs"
+        asset = "src/total 合計.mjs"
+        self.commit({"package.json": '{"type":"module"}\n', importer: "export const total = 0;\n"})
+        self.stage({importer: "import { count } from './total 合計.mjs';\nexport const total = count;\n"})
+        self.write({asset: "export const count = 3;\n"})
+        # Use a known terminal encoding, independent of the test host's locale.
+        env = dict(self.env, PYTHONIOENCODING="utf-8")
+
+        def check(status, state, staged):
+            plain, structured = [
+                subprocess.run([sys.executable, "-B", str(TOOL), str(self.root), "--check", *args],
+                               env=env, capture_output=True, encoding="utf-8", timeout=30)
+                for args in ((), ("--json",))
+            ]
+            for done in (plain, structured):
+                self.assertEqual(done.returncode, status, done.stderr)
+                self.assertEqual(done.stderr, "")
+            report = json.loads(structured.stdout)
+            self.assertEqual(set(report["staged"]), set(staged))
+            warnings = report["missing"]["warnings"]
+            if state is None:
+                self.assertEqual(warnings, [])
+                self.assertIn("Nothing missing found", plain.stdout)
+                return
+            warning, = warnings
+            self.assertEqual((warning["path"], warning["importer"], warning["state"], warning["line"]),
+                             (asset, importer, state, 1))
+            self.assertIn(f"  [{state}] {ascii(asset)} needed by {ascii(importer)} line 1: "
+                          + warning["detail"], plain.stdout)
+            # Python's escaped display literals are not shell-escaped filenames.
+            for verb in ("add", "rm", "restore"):
+                for separator in (" ", " -- "):
+                    self.assertNotIn(f"git {verb}{separator}{ascii(asset)}", plain.stdout)
+            if state == "broken":
+                self.assertIn("which this commit deletes", warning["detail"])
+
+        check(1, "untracked", [importer])
+        self.git("add", "--", asset)
+        check(0, None, [importer, asset])
+        self.git("commit", "-qm", "both")
+        self.git("rm", "--", asset)
+        check(1, "broken", [asset])
+        self.stage({importer: "export const total = 3;\n"})
+        check(0, None, [importer, asset])
+
+    def test_renamed_module_requires_the_staged_caller_fix(self):
+        uses = "import { subtotal } from './totals.js';\nexport const count = subtotal([]);\n"
+        self.commit({"package.json": '{"type":"module"}\n', "shop/cart.js": uses,
+                     "shop/totals.js": "export function subtotal(items) { return items.length; }\n"})
+        self.git("mv", "shop/totals.js", "shop/sums.js")
+
+        def check(status, expected):
+            done = self.run_tool("--check", "--json")
+            self.assertEqual(done.returncode, status, done.stderr)
+            missing = json.loads(done.stdout)["missing"]
+            self.assertEqual([(w["path"], w["state"], w["importer"], w["line"]) for w in missing["warnings"]],
+                             expected)
+            self.assertEqual(missing["notes"], [])
+            return missing["warnings"]
+
+        broken, = check(1, [("shop/totals.js", "broken", "shop/cart.js", 1)])
+        self.assertIn("renames to 'shop/sums.js'", broken["detail"])
+        fixed = uses.replace("totals.js", "sums.js")
+        self.write({"shop/cart.js": fixed})
+        unstaged, = check(1, [("shop/cart.js", "unstaged", "shop/cart.js", 1)])
+        self.assertIn("the unstaged copy does not", unstaged["detail"])
+        self.git("add", "shop/cart.js")
+        check(0, [])
 
     def test_js_specifier_for_a_ts_source(self):
         found = self.case("src/cart.ts", "import { a } from './totals.js';\n",
