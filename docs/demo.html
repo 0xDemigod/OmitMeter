@@ -768,6 +768,7 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
         <label for="search">Find a commit or path
           <input type="search" id="search" placeholder="e.g. abc123 or config.py" autocomplete="off">
         </label>
+        <button type="button" id="clear-filters">Clear filters</button>
       </div>
       <div class="table-scroll">
         <table id="events">
@@ -1259,6 +1260,11 @@ main>.method{padding:13px clamp(15px,3vw,36px)}
   }
   $('filter').onchange=filterTable;
   $('search').oninput=filterTable;
+  $('clear-filters').onclick=()=>{
+    $('search').value='';
+    $('filter').value='all';
+    filterTable();
+  };
   $('prev').onclick=()=>{if(page>0){--page;hideDetail();renderTable()}};
   $('next').onclick=()=>{if((page+1)*perPage<filtered.length){++page;hideDetail();renderTable()}};
   $('close').onclick=hideDetail;
