@@ -47,6 +47,24 @@ class OwnSubmoduleTests(unittest.TestCase):
             ("backend/app/redis/__init__.py", "from app.redis import client", ("backend/app/redis/client",), []),
             ("backend/app/__init__.py", "from app import routes", ("backend/__init__", "backend/app/routes"), ["routes"])])
 
+    def test_self_reexport_with_same_name(self):
+        self.check([
+            ("pkg/sub/__init__.py", "from . import helper as helper", (), []),
+            ("pkg/sub/__init__.py", "from pkg.sub import helper as helper", (), []),
+            ("pkg/sub/__init__.py", "from .. import helper as helper", (), ["helper"]),
+            ("pkg/sub/__init__.py", "from . import helper as other", (), ["other"]),
+            ("pkg/sub/__init__.py", "from . import helper as helper, helper as other", (), ["other"]),
+            ("pkg/sub/__init__.py", "helper = 1\nfrom . import helper as helper", (), ["helper"]),
+            ("backend/pkg/__init__.py", "from pkg import helper as helper", ("backend/__init__",), ["helper"])])
+
+    def test_self_reexport_names_are_distinct_from_definitions(self):
+        found = pyimports.parse("pkg/__init__.py", "from . import helper as helper, helper as other")
+        self.assertEqual(found.names, frozenset({"other"}))
+        self.assertEqual(found.own_aliases, frozenset({"helper"}))
+        parent = pyimports.parse("pkg/sub/__init__.py", "from .. import helper as helper")
+        self.assertEqual(parent.names, frozenset({"helper"}))
+        self.assertFalse(parent.own_aliases)
+
     def test_other_imports(self):
         self.check([
             ("app/redis/__init__.py", "from . import client", (), []),

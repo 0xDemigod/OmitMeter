@@ -88,6 +88,7 @@ class Module(NamedTuple):
     stars: tuple
     open: bool
     dynamic: int
+    own_aliases: frozenset = frozenset()
 
 
 class Nodes(list):
@@ -355,7 +356,7 @@ def _own_submodules(node, package, exists):
     That one is in a source root. In any other folder, such as backend/, only a
     submodule that `exists` shows that this package is meant, not an installed one.
     """
-    names = {alias.name for alias in node.names if not alias.asname} if package else set()
+    names = {alias.name for alias in node.names if alias.asname in (None, alias.name)} if package else set()
     if node.level:
         return names if node.level == 1 and not node.module else set()
     parts = node.module.split(".")
@@ -380,7 +381,7 @@ def _only_reads_globals(nodes):
 
 
 def _definitions(tree, nodes, package, exists):
-    names, stars, unclear = set(), [], False
+    names, stars, unclear, own_aliases = set(), [], False, set()
     # `name: type` without a value declares the name but does not create it.
     declared = {id(node.target) for node in of(nodes, ast.AnnAssign) if node.value is None}
     for node in _module_scope(tree):
@@ -396,8 +397,10 @@ def _definitions(tree, nodes, package, exists):
             for alias in node.names:
                 if alias.name == "*":
                     stars.append((node.level, node.module or ""))
-                elif alias.asname or alias.name not in own:
+                elif alias.asname not in (None, alias.name) or alias.name not in own:
                     names.add(alias.asname or alias.name)
+                elif alias.asname == alias.name:
+                    own_aliases.add(alias.name)
         elif isinstance(node, ast.Call):
             unclear |= getattr(node.func, "id", None) in _DYNAMIC_NAMES
         elif type(node).__name__ in _NAMED and node.name:
@@ -405,7 +408,7 @@ def _definitions(tree, nodes, package, exists):
     names.update(name for node in of(nodes, ast.Global) for name in node.names)
     unclear |= any(_dotted(node.value) == "sys.modules" for node in of(nodes, ast.Subscript))
     unclear = unclear or "__getattr__" in names or not _only_reads_globals(nodes)
-    return frozenset(names), tuple(stars), unclear
+    return frozenset(names), tuple(stars), unclear, frozenset(own_aliases)
 
 
 def syntax(text):
@@ -424,7 +427,8 @@ def module(path, tree, nodes, exists=lambda stem: False):
     package = path.split("/")[:-1] if path.endswith("/__init__.py") else []
     refs, dynamic, optional = _imports(nodes)
     refs += _attribute_refs(nodes, optional)
-    return Module(_without_need(nodes, refs), *_definitions(tree, nodes, package, exists), dynamic)
+    names, stars, unclear, own_aliases = _definitions(tree, nodes, package, exists)
+    return Module(_without_need(nodes, refs), names, stars, unclear, dynamic, own_aliases)
 
 
 def parse(path, text):

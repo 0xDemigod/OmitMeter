@@ -315,6 +315,160 @@ class RegressionTests(CommitCheckTests):
                 self.write({"bot/stats.py": ""})
                 self.assertEqual(self.warnings(), [("bot/stats.py", "untracked", "bot/__init__.py", 1)])
 
+    def test_package_initializer_reexporting_its_own_submodule_with_same_name(self):
+        self.commit({"pkg/__init__.py": "", "pkg/helper.py": "VALUE = 1\n",
+                     "pkg/relative/__init__.py": "", "pkg/absolute/__init__.py": ""})
+        self.stage({"pkg/relative/__init__.py": "from . import helper as helper\n",
+                    "pkg/absolute/__init__.py": "from pkg.absolute import helper as helper\n"})
+        targets = {"pkg/relative/helper.py": "VALUE = 2\n",
+                   "pkg/absolute/helper.py": "VALUE = 3\n"}
+        self.write(targets)
+        self.assertEqual(self.warnings(), [
+            ("pkg/absolute/helper.py", "untracked", "pkg/absolute/__init__.py", 1),
+            ("pkg/relative/helper.py", "untracked", "pkg/relative/__init__.py", 1)])
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "--", *targets)
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_initializer_reexporting_parent_or_existing_binding(self):
+        self.commit({"pkg/__init__.py": "", "pkg/helper.py": "VALUE = 1\n"})
+        self.stage({"pkg/parent/__init__.py": "from .. import helper as helper\n",
+                    "pkg/defined/__init__.py": "helper = 1\nfrom . import helper as helper\n",
+                    "pkg/alias/__init__.py": "from . import helper as other\n"})
+        self.write({"pkg/parent/helper.py": "VALUE = 2\n",
+                    "pkg/defined/helper.py": "VALUE = 3\n",
+                    "pkg/alias/helper.py": "VALUE = 4\n"})
+        self.assertEqual(self.warnings(), [
+            ("pkg/alias/helper.py", "untracked", "pkg/alias/__init__.py", 1)])
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "--", "pkg/alias/helper.py")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_self_reexport_with_prior_import_or_optional_guard(self):
+        self.commit({"pkg/__init__.py": "", "pkg/earlier/other.py": "helper = 1\n"})
+        self.stage({"pkg/earlier/__init__.py": "from .other import helper\nfrom . import helper as helper\n",
+                    "pkg/guarded/__init__.py": "try:\n    from . import helper as helper\nexcept ImportError:\n    pass\n",
+                    "pkg/presence/__init__.py": "from importlib.util import find_spec\n"
+                                              "if find_spec('.helper', __package__):\n"
+                                              "    from . import helper as helper\n"})
+        self.write({"pkg/earlier/helper.py": "VALUE = 2\n",
+                    "pkg/guarded/helper.py": "VALUE = 3\n",
+                    "pkg/presence/helper.py": "VALUE = 4\n"})
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.notes(), [("pkg/guarded/helper.py", "optional"),
+                                        ("pkg/presence/helper.py", "optional")])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_self_reexport_available_through_star_chain(self):
+        self.commit({"pkg/__init__.py": "from . import helper as helper\n__all__ = ['helper']\n",
+                     "pkg/helper.py": "VALUE = 42\n",
+                     "pkg/sub/__init__.py": "from .. import *\n",
+                     "pkg/sub/deep/__init__.py": "from .. import *\n"})
+        use = "from . import helper\nRESULT = helper.VALUE\n"
+        self.stage({"pkg/sub/consumer.py": use, "pkg/sub/deep/consumer.py": use})
+        self.write({"pkg/sub/helper.py": "VALUE = 99\n", "pkg/sub/deep/helper.py": "VALUE = 100\n"})
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.notes(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_missing_self_reexport_not_supplied_by_child_or_stub(self):
+        for stub in (False, True):
+            with self.subTest(stub=stub):
+                self.setUp()
+                head = {"pkg/__init__.py": "", "pkg/sub/__init__.py": "from .. import *\n"}
+                if stub:
+                    head["pkg/helper.pyi"] = "VALUE: int\n"
+                self.commit(head)
+                self.stage({"pkg/__init__.py": "from . import helper as helper\n__all__ = ['helper']\n",
+                            "pkg/sub/consumer.py": "from . import helper\nRESULT = helper.VALUE\n"})
+                self.write({"pkg/helper.py": "VALUE = 42\n", "pkg/sub/helper.py": "VALUE = 99\n"})
+                self.assertEqual(self.warnings(), [("pkg/helper.py", "untracked", "pkg/__init__.py", 1)])
+                self.assertEqual(self.notes(), [("pkg/sub/helper.py", "ambiguous")])
+                self.assertEqual(self.run_tool("--check").returncode, 1)
+                self.git("add", "--", "pkg/helper.py")
+                self.assertEqual(self.warnings(), [])
+                self.assertEqual(self.notes(), [])
+                self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_self_reexport_of_namespace_through_star(self):
+        self.commit({"pkg/__init__.py": "from . import helper as helper\n__all__ = ['helper']\n",
+                     "pkg/helper/seed.py": "VALUE = 42\n",
+                     "pkg/helper.pyi": "",
+                     "pkg/sub/__init__.py": "from .. import *\n"})
+        self.stage({"pkg/sub/consumer.py": "from . import helper\nRESULT = helper.__name__\n"})
+        self.write({"pkg/sub/helper.py": "VALUE = 99\n"})
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.notes(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_self_reexport_does_not_hide_untracked_initializer(self):
+        self.commit({"pkg/__init__.py": "",
+                     "pkg/helper/seed.py": "VALUE = 42\n",
+                     "pkg/sub/__init__.py": "from .. import *\n"})
+        self.stage({"pkg/__init__.py": "from . import helper as helper\n__all__ = ['helper']\n",
+                    "pkg/sub/consumer.py": "from . import helper\nRESULT = helper.VALUE\n"})
+        self.write({"pkg/helper/__init__.py": "VALUE = 42\n", "pkg/sub/helper.py": "VALUE = 99\n"})
+        self.assertEqual(self.warnings(), [("pkg/helper/__init__.py", "untracked", "pkg/__init__.py", 1)])
+        self.assertEqual(self.notes(), [("pkg/sub/helper.py", "ambiguous")])
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "--", "pkg/helper/__init__.py")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.notes(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_removed_self_reexport_module_not_replaced_by_child_decoy(self):
+        self.commit({"pkg/__init__.py": "from . import helper as helper\n__all__ = ['helper']\n",
+                     "pkg/helper.py": "VALUE = 42\n",
+                     "pkg/sub/__init__.py": "from .. import *\n",
+                     "pkg/sub/consumer.py": "from . import helper\nRESULT = helper.VALUE\n"})
+        self.git("rm", "-q", "--", "pkg/helper.py")
+        self.stage({"pkg/sub/consumer.py": "from . import helper\nRESULT = helper.VALUE\n# still needed\n"})
+        self.write({"pkg/sub/helper.py": "VALUE = 99\n"})
+        self.assertEqual(self.warnings(), [("pkg/helper.py", "broken", "pkg/__init__.py", 1)])
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+
+    def test_unstaged_self_reexport_through_star(self):
+        self.commit({"pkg/__init__.py": "", "pkg/sub/__init__.py": "from .. import *\n"})
+        self.stage({"pkg/sub/consumer.py": "from . import helper\nRESULT = helper.VALUE\n"})
+        alias = "from . import helper as helper\n"
+        self.write({"pkg/__init__.py": alias, "pkg/helper.py": "VALUE = 42\n"})
+        self.assertEqual(self.warnings(), [("pkg/__init__.py", "unstaged", "pkg/sub/consumer.py", 1)])
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "--", "pkg/__init__.py")
+        # A worktree edit unrelated to the already staged binding must not
+        # mask the actually missing module or be reported as its supplier.
+        self.write({"pkg/__init__.py": alias + "# comment\n"})
+        self.assertEqual(self.warnings(), [("pkg/helper.py", "untracked", "pkg/__init__.py", 1)])
+        self.assertEqual(self.run_tool("--check").returncode, 1)
+        self.git("add", "--", "pkg/helper.py")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_unstaged_self_reexport_of_package_through_star(self):
+        self.commit({"pkg/__init__.py": "", "pkg/sub/__init__.py": "from .. import *\n"})
+        self.stage({"pkg/sub/consumer.py": "from . import helper\nRESULT = helper.VALUE\n"})
+        self.write({"pkg/__init__.py": "from . import helper as helper\n",
+                    "pkg/helper/__init__.py": "VALUE = 42\n"})
+        expected = [("pkg/__init__.py", "unstaged", "pkg/sub/consumer.py", 1)]
+        self.assertEqual(self.warnings(), expected)
+        self.git("add", "--", "pkg/helper/__init__.py")
+        self.assertEqual(self.warnings(), expected)
+        self.git("add", "--", "pkg/__init__.py")
+        self.assertEqual(self.warnings(), [])
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_unstaged_self_reexport_needs_runtime_file(self):
+        self.commit({"pkg/__init__.py": "", "pkg/sub/__init__.py": "from .. import *\n"})
+        self.stage({"pkg/sub/consumer.py": "from . import helper\n"})
+        self.write({"pkg/__init__.py": "from . import helper as helper\n"})
+        self.assertEqual(self.warnings(), [])
+        self.write({"pkg/helper.pyi": "VALUE: int\n"})
+        self.assertEqual(self.warnings(), [])
+        self.write({"pkg/helper.py": "VALUE = 42\n"})
+        self.assertEqual(self.warnings(), [("pkg/__init__.py", "unstaged", "pkg/sub/consumer.py", 1)])
+
     def test_same_package_name_in_another_service(self):
         self.commit({"api/app/__init__.py": "", "api/app/main.py": "", "worker/app/__init__.py": "",
                      "worker/app/db.py": "session = 1\n"})
@@ -526,6 +680,43 @@ class ScriptTests(CommitCheckTests):
         self.assertIn("the unstaged copy does not", unstaged["detail"])
         self.git("add", "shop/cart.js")
         check(0, [])
+
+    def test_untracked_ts_source_beside_staged_js_is_a_note(self):
+        self.commit({"total.js": "export const total = '10';\n"})
+        self.stage({"cart.ts": "import { total } from './total.js';\nexport const amount: number = total;\n"})
+        self.write({"total.ts": "export const total = 10;\n"})
+        done = self.run_tool("--json", "--check")
+        self.assertEqual(done.returncode, 0)
+        missing = json.loads(done.stdout)["missing"]
+        self.assertEqual(missing["warnings"], [])
+        self.assertEqual([(n["path"], n["state"], n["importer"], n["line"]) for n in missing["notes"]],
+                         [("total.ts", "ambiguous", "cart.ts", 1)])
+        self.assertIn("TypeScript may use this unstaged source instead of 'total.js'", missing["notes"][0]["detail"])
+        self.git("add", "total.ts")
+        self.assertEqual((self.warnings(), self.notes()), ([], []))
+        self.assertEqual(self.run_tool("--check").returncode, 0)
+
+    def test_ts_shadow_note_avoids_unrelated_or_ambiguous_cases(self):
+        for label, path, source, extras, head, intent in (
+                ("js only", "cart.ts", "import { total } from './total.js';\n", {}, {}, False),
+                ("js importer", "cart.js", "import { total } from './total.js';\n", {"total.ts": ""}, {}, False),
+                ("require", "cart.ts", "const { total } = require('./total.js');\n", {"total.ts": ""}, {}, False),
+                ("dynamic", "cart.ts", "await import('./total.js');\n", {"total.ts": ""}, {}, False),
+                ("type only", "cart.ts", "import type { total } from './total.js';\n", {"total.ts": ""}, {}, False),
+                ("query", "cart.ts", "import { total } from './total.js?raw';\n", {"total.ts": ""}, {}, False),
+                ("ignored", "cart.ts", "import { total } from './total.js';\n", {"total.ts": ""}, {".gitignore": "total.ts\n"}, False),
+                ("intent", "cart.ts", "import { total } from './total.js';\n", {"total.ts": ""}, {}, True),
+                ("tsx rival", "cart.ts", "import { total } from './total.js';\n", {"total.ts": "", "total.tsx": ""}, {}, False),
+                ("declaration rival", "cart.ts", "import { total } from './total.js';\n", {"total.ts": ""}, {"total.d.ts": "export const total: number;\n"}, False)):
+            with self.subTest(label=label):
+                self.setUp()
+                self.commit({"total.js": "export const total = 10;\n", **head})
+                self.stage({path: source})
+                self.write(extras)
+                if intent:
+                    self.git("add", "-N", "total.ts")
+                self.assertEqual((self.warnings(), self.notes()), ([], []))
+                self.assertEqual(self.run_tool("--check").returncode, 0)
 
     def test_js_specifier_for_a_ts_source(self):
         found = self.case("src/cart.ts", "import { a } from './totals.js';\n",
