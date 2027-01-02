@@ -90,7 +90,10 @@ def _parse_log(raw):
 
 def _worktree(repo):
     root = Path(repo).expanduser().resolve()
-    _, inside = _git(root, "rev-parse", "--is-inside-work-tree")
+    status, inside = _git(root, "rev-parse", "--is-inside-work-tree", check=False)
+    if status:
+        raise ValueError("Git could not determine a local working tree. Run from your project folder or pass its path. "
+                         "If already there, check that Git can read it.")
     if inside.strip() != b"true":
         raise ValueError("Choose a local Git working tree.")
     return root
