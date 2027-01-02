@@ -74,51 +74,59 @@ Set `$tool` once in PowerShell (`python --version` must be 3.9 or later, and `gi
 - From a checkout or extracted folder: `$tool = Join-Path (Get-Location) 'standalone\omitmeter.py'`
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-if (-not $tool -or -not (Test-Path -LiteralPath $tool -PathType Leaf)) {
-    throw 'Set $tool as shown above.'
-}
-$saved = @{}
-$gitVars = @(
-    'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
-    'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
-    'GIT_CONFIG', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS',
-    'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'
-)
-foreach ($name in $gitVars) {
-    $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
-    [Environment]::SetEnvironmentVariable($name, $null, 'Process')
-}
-$repo = Join-Path ([System.IO.Path]::GetTempPath()) ("omitmeter-demo-" + [System.Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $repo | Out-Null
-Push-Location -LiteralPath $repo
-try {
-    $env:GIT_CONFIG_GLOBAL = 'NUL'
-    $env:GIT_CONFIG_NOSYSTEM = '1'
-    git.exe init -q --template=
-    if ($LASTEXITCODE -ne 0) { throw "git init failed ($LASTEXITCODE)" }
-    New-Item -ItemType Directory -Path 'shop' | Out-Null
-    Set-Content -LiteralPath 'shop/cart.py' -Value 'from .totals import subtotal' -Encoding utf8
-    Set-Content -LiteralPath 'shop/totals.py' -Value 'def subtotal(items): return sum(items)' -Encoding utf8
-
-    git.exe add shop/cart.py
-    if ($LASTEXITCODE -ne 0) { throw "git add failed ($LASTEXITCODE)" }
-    python "$tool" . --check
-    $firstExit = $LASTEXITCODE
-    Write-Output "exit=$firstExit"
-    if ($firstExit -ne 1) { throw "Expected exit 1, got $firstExit" }
-
-    git.exe add shop/totals.py
-    if ($LASTEXITCODE -ne 0) { throw "git add failed ($LASTEXITCODE)" }
-    python "$tool" . --check
-    $secondExit = $LASTEXITCODE
-    Write-Output "exit=$secondExit"
-    if ($secondExit -ne 0) { throw "Expected exit 0, got $secondExit" }
-    Write-Output "Demo folder: $repo"
-} finally {
-    Pop-Location
+& {
+    $ErrorActionPreference = 'Stop'
+    if (-not $tool -or -not (Test-Path -LiteralPath $tool -PathType Leaf)) {
+        throw 'Set $tool as shown above.'
+    }
+    $gitVars = @(
+        'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
+        'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+        'GIT_CONFIG', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS',
+        'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'
+    )
+    $saved = @{}
     foreach ($name in $gitVars) {
-        [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process')
+        $saved[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+    }
+    $pushed = $false
+    try {
+        $repo = Join-Path ([System.IO.Path]::GetTempPath()) ("omitmeter-demo-" + [System.Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $repo | Out-Null
+        Push-Location -LiteralPath $repo
+        $pushed = $true
+        foreach ($name in $gitVars) {
+            [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        }
+        $env:GIT_CONFIG_GLOBAL = 'NUL'
+        $env:GIT_CONFIG_NOSYSTEM = '1'
+        git.exe init -q --template=
+        if ($LASTEXITCODE -ne 0) { throw "git init failed ($LASTEXITCODE)" }
+        New-Item -ItemType Directory -Path 'shop' | Out-Null
+        Set-Content -LiteralPath 'shop/cart.py' -Value 'from .totals import subtotal' -Encoding utf8
+        Set-Content -LiteralPath 'shop/totals.py' -Value 'def subtotal(items): return sum(items)' -Encoding utf8
+
+        git.exe add shop/cart.py
+        if ($LASTEXITCODE -ne 0) { throw "git add failed ($LASTEXITCODE)" }
+        python "$tool" . --check
+        $firstExit = $LASTEXITCODE
+        Write-Output "exit=$firstExit"
+        if ($firstExit -ne 1) { throw "Expected exit 1, got $firstExit" }
+
+        git.exe add shop/totals.py
+        if ($LASTEXITCODE -ne 0) { throw "git add failed ($LASTEXITCODE)" }
+        python "$tool" . --check
+        $secondExit = $LASTEXITCODE
+        Write-Output "exit=$secondExit"
+        if ($secondExit -ne 0) { throw "Expected exit 0, got $secondExit" }
+        Write-Output "Demo folder: $repo"
+    } finally {
+        if ($pushed) {
+            Pop-Location
+        }
+        foreach ($name in $gitVars) {
+            [Environment]::SetEnvironmentVariable($name, $saved[$name], 'Process')
+        }
     }
 }
 ```
